@@ -95,33 +95,60 @@ Then set `PUBLIC_DOMAIN` to the VM's public IPv4 address and add separate random
 to that ignored file.
 The compose file reads `DATABASE_URL_UNPOOLED`, the variable name Neon writes.
 Keep the file out of Git and readable only by the deployment operator. Never
-use the expiring `newapi-staging` branch for live customer data. Allow inbound
-ports 80 and 443 in both the OCI security list and the VM firewall; restrict
-SSH port 22 to the administrator's current IP. The public IPv4 is the API host,
-so no DNS record is required for the initial pilot. Transfer the built image
+use the expiring `newapi-staging` branch for live customer data. Initially
+allow only SSH from the administrator's current IP. Keep public ports 80 and
+443 closed until the root account is initialized. Transfer the built image
 through a private registry or `docker save`/`docker load`; the local image tag
 is not published automatically.
 
-From the project directory on the Linux host, first validate configuration,
-then start the services:
+The deployment commands below assume the current directory is the root of the
+New API checkout, with the `manual/` directory inside it.
+
+On the VM, start the gateway and Redis with the bootstrap overlay. It publishes
+the app only on loopback, so the setup wizard cannot be claimed from the
+internet. The temporary non-secure cookie is safe only through the encrypted
+SSH tunnel below; do not expose port 3000 publicly.
+
+```sh
+docker compose --env-file manual/.env.production -f manual/compose.production.yaml -f manual/compose.bootstrap.yaml config --quiet
+docker compose --env-file manual/.env.production -f manual/compose.production.yaml -f manual/compose.bootstrap.yaml up -d --wait gateway redis
+```
+
+From the administrator's computer, open the SSH tunnel and visit the setup
+wizard over localhost:
+
+```sh
+ssh -L 3000:127.0.0.1:3000 <ssh-user>@<public-ip>
+```
+
+Open `http://localhost:3000/setup`. Create the root account, finish system
+initialization, sign in, and enroll MFA/passkeys. Then stop the bootstrap stack
+and allow public HTTPS traffic in both the OCI security list and VM firewall;
+keep SSH port 22 restricted to the administrator's current IP:
+
+```sh
+docker compose --env-file manual/.env.production -f manual/compose.production.yaml down
+```
+
+Start production without the bootstrap overlay:
 
 ```sh
 docker compose --env-file manual/.env.production -f manual/compose.production.yaml config --quiet
 docker compose --env-file manual/.env.production -f manual/compose.production.yaml up -d --wait
 ```
 
-On first setup, create the root account, enroll MFA/passkeys, set the system
-name to **Fakkah AI**, and set the server address to the public HTTPS URL. The
-build now uses **Fakkah AI** as its default name and starts with public
-registration disabled. Keep New API's required attribution visible. Create
-one test customer and keep registration closed until payment instructions,
-support contact, and the seven-model-family catalog have all been checked. The
-top-up API also refuses new orders until both customer payment instructions and
-a support contact are saved. Only then enable registration if you are ready to
-accept public sign-ups. Add the seven Sidrune channels in the admin dashboard,
-preview and apply their model catalog, and verify that the published resale
-rates and group match the approved terms. Take a Neon branch backup and rehearse
-restoring it before taking customer funds. Do not switch this database out of
+The public IPv4 is the API host, so no DNS record is required for the initial
+pilot. Confirm HTTPS and set New API's server address to `https://<public-ip>`.
+
+The build uses **Fakkah AI** as its default name and starts with public
+registration disabled. Keep New API's required attribution visible. Add the
+seven Sidrune channels in the admin dashboard, preview and apply their model
+catalog, and verify the published resale rates and group match the approved
+terms. Save customer payment instructions and a support contact; the top-up
+API rejects new orders until both are present. Create one test customer, verify
+key rotation and usage, and keep registration closed until payment, support,
+catalog, and backup/restore acceptance are complete. Only then enable public
+sign-ups if you are ready to accept them. Do not switch this database out of
 manual mode.
 
 The free Neon plan has usage quotas and scales compute to zero after five idle
