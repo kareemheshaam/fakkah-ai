@@ -1,0 +1,13 @@
+[
+  {
+    "name": "delete-fakkah-neon-backups-after-30-days",
+    "action": "DELETE",
+    "isEnabled": false,
+    "timeAmount": 30,
+    "timeUnit": "DAYS",
+    "target": "objects",
+    "objectNameFilter": {
+      "inclusionPrefixes": ["fakkah/neon-production/"]
+    }
+  }
+]

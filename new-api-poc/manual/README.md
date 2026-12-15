@@ -158,6 +158,69 @@ production uptime guarantee. Keep the initial service invite-only and monitor
 Neon usage. Do not make a live generation call during local acceptance; an
 account owner must approve any billable provider request separately.
 
+## Production Neon backups to OCI Object Storage
+
+The two scripts in this directory back up only the permanent production Neon
+database; they do not back up New API's local logs or Redis cache. Dumps and
+their SHA-256 sidecars go into a private OCI bucket under
+**fakkah/neon-production/**. The restore script verifies the checksum and will
+only restore into a different, direct Neon endpoint whose database is empty.
+It uses one PostgreSQL transaction, so a failed restore leaves that target
+unchanged. Use a new empty Neon branch based on the empty baseline branch, not
+a sibling of production that already contains customer data.
+
+Create a private Object Storage bucket such as **fakkah-backups** in the same OCI
+region as the VM. Create an OCI dynamic group whose matching rule names the
+VM's exact instance OCID. Give that group access only to this bucket and the
+backup prefix; the host needs to upload and read backups, but it does not need
+permission to delete objects. One policy is:
+
+    Allow dynamic-group fakkah-backup-vm to manage objects in compartment <bucket-compartment>
+    where all {
+      target.bucket.name = 'fakkah-backups',
+      target.object.name = 'fakkah/neon-production/*',
+      any {
+        request.permission = 'OBJECT_INSPECT',
+        request.permission = 'OBJECT_READ',
+        request.permission = 'OBJECT_CREATE',
+        request.permission = 'OBJECT_OVERWRITE'
+      }
+    }
+
+The scripts use OCI instance-principal authentication, so no OCI API signing
+key is saved on the VM. Install the official OCI CLI so its executable is at
+**/usr/local/bin/oci**, and pull the PostgreSQL 18 client image on the VM. Then
+install the systemd units:
+
+    sudo install -d -m 0750 /opt/fakkah/manual /etc/fakkah
+    # Run from the New API checkout root on the VM.
+    sudo docker pull postgres:18.2-alpine
+    sudo chmod 0750 manual/backup-neon.sh manual/restore-neon.sh
+    sudo install -m 0644 manual/fakkah-db-backup.service manual/fakkah-db-backup.timer /etc/systemd/system/
+    sudo install -o root -g root -m 0600 manual/backup.env.example /etc/fakkah/backup.env
+    sudoedit /etc/fakkah/backup.env
+    sudo systemctl daemon-reload
+    sudo systemctl enable --now fakkah-db-backup.timer
+    sudo systemctl start fakkah-db-backup.service
+    sudo systemctl status fakkah-db-backup.service --no-pager
+
+Fill in the VM's OCI region, tenancy Object Storage namespace, and bucket name.
+The service reads the production Neon URL from the root-only
+**/opt/fakkah/manual/.env.production**. Run a first backup manually and verify
+that both the **.dump** and **.dump.sha256** objects exist. The timer runs every
+day at 03:10 UTC, including after a stopped VM starts again.
+
+**backup-lifecycle.json** is a disabled example. It is deliberately not
+applied automatically because enabling its 30-day expiration permanently
+deletes older backups. Choose and approve a retention period after checking the
+bucket's storage allowance; then apply an enabled policy through the OCI
+Console. Until then, monitor free storage and remove no backup automatically.
+
+Before launch, restore a backup into a newly created empty Neon endpoint and
+verify the accounts, wallet ledger, channels, managed key, and usage history.
+Never aim a restore at production. This rehearsal verifies the database only;
+keep the matching deployment secrets and any separately retained logs secure.
+
 ## Sidrune model catalog
 
 Create seven OpenAI-compatible New API channels, one for each family in

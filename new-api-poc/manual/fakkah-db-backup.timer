@@ -1,0 +1,9 @@
+[Unit]
+Description=Daily encrypted-at-rest Fakkah Neon database backup
+
+[Timer]
+OnCalendar=*-*-* 03:10:00 UTC
+Persistent=true
+
+[Install]
+WantedBy=timers.target

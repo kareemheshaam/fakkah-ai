@@ -1,0 +1,12 @@
+[Unit]
+Description=Back up Fakkah Neon PostgreSQL database to OCI Object Storage
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/fakkah/backup.env
+UMask=0077
+TimeoutStartSec=30min
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=/opt/fakkah/manual/backup-neon.sh
