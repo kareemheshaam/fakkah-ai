@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.wrangler/
+.local/
+.dev.vars*
+.env*
+.sidrune_models_keys
+.local/staging-root-bootstrap-secret.txt
+*.log
+apps/gateway/worker-configuration.d.ts
+.neon

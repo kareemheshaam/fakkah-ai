@@ -1,0 +1,124 @@
+name: fakkah-new-api-poc
+
+x-new-api: &new-api
+  image: calciumion/new-api:v1.0.0-rc.52@sha256:3015ce453f9a0cc1b4f332e145b5006a813f0b9a03e7c7573fde9a6ae528f015
+  command: [--log-dir, /data/logs]
+  healthcheck:
+    test: [CMD, wget, -q, -O, /dev/null, 'http://127.0.0.1:3000/api/status']
+    interval: 5s
+    timeout: 3s
+    retries: 30
+
+x-env: &app-env
+  HOST: '0.0.0.0'
+  PORT: '3000'
+  TZ: Africa/Cairo
+  DEFAULT_LANGUAGE: en
+  SESSION_COOKIE_SECURE: 'false' # loopback HTTP only
+  TRUSTED_PROXIES: none
+  DEBUG: 'false'
+  ERROR_LOG_ENABLED: 'false'
+  BATCH_UPDATE_ENABLED: 'false'
+  RELAY_TIMEOUT: '15'
+  RELAY_RESPONSE_HEADER_TIMEOUT: '10'
+
+x-mock: &mock
+  image: node:24.16.0-alpine@sha256:21f403ab171f2dc89bad4dd69d7721bfd15f084ccb46cdd225f31f2bc59b5c9a
+  command: [node, /poc/mock.mjs]
+  volumes: [./mock.mjs:/poc/mock.mjs:ro]
+  read_only: true
+  user: node
+
+services:
+  gateway:
+    <<: *new-api
+    ports: ['127.0.0.1:3100:3000']
+    environment:
+      <<: *app-env
+      NODE_NAME: fakkah-poc
+      SESSION_SECRET: ${GATEWAY_SESSION:?run node local.mjs init}
+      CRYPTO_SECRET: ${GATEWAY_CRYPTO:?run node local.mjs init}
+      SQL_DSN: postgres://fakkah:${POSTGRES_PASSWORD:?run node local.mjs init}@postgres:5432/fakkah?sslmode=disable
+      REDIS_CONN_STRING: redis://:${REDIS_PASSWORD:?run node local.mjs init}@redis:6379/0
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+    volumes: [gateway:/data]
+  upstream-a:
+    <<: *new-api
+    environment:
+      <<: *app-env
+      NODE_NAME: upstream-a
+      SQLITE_PATH: /data/upstream.db
+      SESSION_SECRET: ${UPSTREAM_A_SESSION:?run node local.mjs init}
+      CRYPTO_SECRET: ${UPSTREAM_A_CRYPTO:?run node local.mjs init}
+    volumes: [upstream-a:/data]
+  upstream-b:
+    <<: *new-api
+    environment:
+      <<: *app-env
+      NODE_NAME: upstream-b
+      SQLITE_PATH: /data/upstream.db
+      SESSION_SECRET: ${UPSTREAM_B_SESSION:?run node local.mjs init}
+      CRYPTO_SECRET: ${UPSTREAM_B_CRYPTO:?run node local.mjs init}
+    volumes: [upstream-b:/data]
+  mock-a:
+    <<: *mock
+    environment:
+      FIXTURE_ID: a
+      FIXTURE_KEY: ${FIXTURE_A_KEY:?run node local.mjs init}
+      FIXTURE_CONTROL: ${FIXTURE_CONTROL:?run node local.mjs init}
+  mock-b:
+    <<: *mock
+    environment:
+      FIXTURE_ID: b
+      FIXTURE_KEY: ${FIXTURE_B_KEY:?run node local.mjs init}
+      FIXTURE_CONTROL: ${FIXTURE_CONTROL:?run node local.mjs init}
+  postgres:
+    image: postgres:17.10-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193
+    environment:
+      POSTGRES_USER: fakkah
+      POSTGRES_DB: fakkah
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run node local.mjs init}
+    volumes: [postgres:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD, pg_isready, -U, fakkah, -d, fakkah]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  redis:
+    image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?run node local.mjs init}
+    command: [sh, -ec, 'umask 077; printf "appendonly yes\nrequirepass %s\n" "$$REDIS_PASSWORD" > /tmp/fakkah-redis.conf; exec docker-entrypoint.sh redis-server /tmp/fakkah-redis.conf']
+    # Start as the image's redis account; the config stays private and readable by redis.
+    user: redis
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
+      interval: 3s
+      timeout: 3s
+      retries: 30
+    volumes: [redis:/data]
+  runner:
+    profiles: [tools]
+    image: node:24.16.0-alpine@sha256:21f403ab171f2dc89bad4dd69d7721bfd15f084ccb46cdd225f31f2bc59b5c9a
+    working_dir: /poc
+    command: [node, verify.mjs, --docker]
+    volumes:
+      - ./verify.mjs:/poc/verify.mjs:ro
+      - ./.local:/result
+    environment:
+      FIXTURE_A_KEY: ${FIXTURE_A_KEY:?run node local.mjs init}
+      FIXTURE_B_KEY: ${FIXTURE_B_KEY:?run node local.mjs init}
+      FIXTURE_CONTROL: ${FIXTURE_CONTROL:?run node local.mjs init}
+
+networks:
+  default:
+    internal: true
+
+volumes:
+  gateway:
+  upstream-a:
+  upstream-b:
+  postgres:
+  redis:

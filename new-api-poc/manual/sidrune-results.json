@@ -1,0 +1,269 @@
+{
+  "runtime": "Windows / SQLite",
+  "provider": "Sidrune",
+  "model": "gpt-5.6-luna",
+  "result": "PASS",
+  "fakkahBuild": "v1.0.0-rc.52-fakkah-manual",
+  "reportedResponseModel": "gpt-5.6-luna",
+  "fakkahResellerGrossMargin": 0.2,
+  "pricingSnapshot": {
+    "provider": "Sidrune",
+    "group": "GPT-Pro优选",
+    "groupRate": 0.3,
+    "resellerGrossMargin": 0.2,
+    "sellMultiplier": 0.37499999999999994,
+    "models": {
+      "codex-auto-review": {
+        "billing_mode": "token",
+        "input_usd_per_million": 0.19999999999999998,
+        "output_usd_per_million": 1.2,
+        "cache_read_usd_per_million": 0.02,
+        "cache_write_usd_per_million": 0.25,
+        "fakkah_expression": "tier(\"base\", p * 0.075 + c * 0.45 + cr * 0.0075 + cc * 0.09375)"
+      },
+      "gpt-5.6-luna": {
+        "billing_mode": "token",
+        "input_usd_per_million": 0.19999999999999998,
+        "output_usd_per_million": 1.2,
+        "cache_read_usd_per_million": 0.02,
+        "cache_write_usd_per_million": 0.25,
+        "fakkah_expression": "tier(\"base\", p * 0.075 + c * 0.45 + cr * 0.0075 + cc * 0.09375)"
+      },
+      "gpt-5.6-sol": {
+        "billing_mode": "token",
+        "input_usd_per_million": 5,
+        "output_usd_per_million": 30,
+        "cache_read_usd_per_million": 0.5,
+        "cache_write_usd_per_million": 6.25,
+        "fakkah_expression": "tier(\"base\", p * 1.875 + c * 11.25 + cr * 0.1875 + cc * 2.34375)"
+      },
+      "gpt-5.6-terra": {
+        "billing_mode": "token",
+        "input_usd_per_million": 2,
+        "output_usd_per_million": 12,
+        "cache_read_usd_per_million": 0.19999999999999998,
+        "cache_write_usd_per_million": 2.5,
+        "fakkah_expression": "tier(\"base\", p * 0.75 + c * 4.5 + cr * 0.075 + cc * 0.9375)"
+      },
+      "gpt-6-astra": {
+        "billing_mode": "token",
+        "input_usd_per_million": 10,
+        "output_usd_per_million": 50,
+        "cache_read_usd_per_million": 1,
+        "cache_write_usd_per_million": 12.5,
+        "fakkah_expression": "tier(\"base\", p * 3.75 + c * 18.75 + cr * 0.375 + cc * 4.6875)"
+      },
+      "gpt-6-sol": {
+        "billing_mode": "token",
+        "input_usd_per_million": 2,
+        "output_usd_per_million": 10,
+        "cache_read_usd_per_million": 0.19999999999999998,
+        "cache_write_usd_per_million": 2.5,
+        "fakkah_expression": "tier(\"base\", p * 0.75 + c * 3.75 + cr * 0.075 + cc * 0.9375)"
+      },
+      "gpt-6.1-sol": {
+        "billing_mode": "token",
+        "input_usd_per_million": 2,
+        "output_usd_per_million": 10,
+        "cache_read_usd_per_million": 0.09999999999999999,
+        "cache_write_usd_per_million": 2.5,
+        "fakkah_expression": "tier(\"base\", p * 0.75 + c * 3.75 + cr * 0.0375 + cc * 0.9375)"
+      },
+      "gpt-6.1-terra": {
+        "billing_mode": "token",
+        "input_usd_per_million": 1,
+        "output_usd_per_million": 5,
+        "cache_read_usd_per_million": 0.049999999999999996,
+        "cache_write_usd_per_million": 1.25,
+        "fakkah_expression": "tier(\"base\", p * 0.375 + c * 1.875 + cr * 0.01875 + cc * 0.46875)"
+      },
+      "gpt-6.2-astra": {
+        "billing_mode": "token",
+        "input_usd_per_million": 8,
+        "output_usd_per_million": 40,
+        "cache_read_usd_per_million": 0.39999999999999997,
+        "cache_write_usd_per_million": 10,
+        "fakkah_expression": "tier(\"base\", p * 3 + c * 15 + cr * 0.15 + cc * 3.75)"
+      },
+      "gpt-6.2-sol": {
+        "billing_mode": "token",
+        "input_usd_per_million": 2,
+        "output_usd_per_million": 10,
+        "cache_read_usd_per_million": 0.09999999999999999,
+        "cache_write_usd_per_million": 2.5,
+        "fakkah_expression": "tier(\"base\", p * 0.75 + c * 3.75 + cr * 0.0375 + cc * 0.9375)"
+      },
+      "gpt-6.3-astra": {
+        "billing_mode": "token",
+        "input_usd_per_million": 8,
+        "output_usd_per_million": 40,
+        "cache_read_usd_per_million": 0.39999999999999997,
+        "cache_write_usd_per_million": 10,
+        "fakkah_expression": "tier(\"base\", p * 3 + c * 15 + cr * 0.15 + cc * 3.75)"
+      },
+      "gpt-image-2": {
+        "billing_mode": "image",
+        "per_request_usd": 0.35,
+        "tiers": [
+          {
+            "tier": "1K",
+            "usd_per_request": 0.15
+          },
+          {
+            "tier": "2K",
+            "usd_per_request": 0.25
+          },
+          {
+            "tier": "4K",
+            "usd_per_request": 0.35
+          }
+        ],
+        "fakkah_expression": "param(\"size\") == \"1024x1024\" ? tier(\"1k\", fixed(0.1875)) * image_count : param(\"size\") == \"2048x2048\" ? tier(\"2k\", fixed(0.3125)) * image_count : tier(\"4k_or_auto\", fixed(0.4375)) * image_count"
+      },
+      "gpt-image-2.5-flare": {
+        "billing_mode": "image",
+        "per_request_usd": 0.3,
+        "tiers": [],
+        "fakkah_expression": "tier(\"image\", fixed(0.375)) * image_count"
+      },
+      "gpt-image-2.5-sunburst": {
+        "billing_mode": "image",
+        "per_request_usd": 0.3,
+        "tiers": [],
+        "fakkah_expression": "tier(\"image\", fixed(0.375)) * image_count"
+      },
+      "gpt-image-2.6-flare": {
+        "billing_mode": "image",
+        "per_request_usd": 0.3,
+        "tiers": [],
+        "fakkah_expression": "tier(\"image\", fixed(0.375)) * image_count"
+      },
+      "gpt-image-2.6-sunburst": {
+        "billing_mode": "image",
+        "per_request_usd": 0.3,
+        "tiers": [],
+        "fakkah_expression": "tier(\"image\", fixed(0.375)) * image_count"
+      }
+    }
+  },
+  "usage": {
+    "prompt_tokens": 4610,
+    "completion_tokens": 5,
+    "total_tokens": 4615,
+    "prompt_tokens_details": {
+      "cached_tokens": 4435
+    }
+  },
+  "walletQuotaDebited": 24,
+  "walletQuotaPerUsd": 500000,
+  "walletEquivalentUsd": 0.000048,
+  "checks": [
+    {
+      "name": "Sidrune enabled model catalog and pricing",
+      "status": "PASS",
+      "detail": {
+        "modelCount": 16,
+        "group": "GPT-Pro优选",
+        "groupRate": 0.3,
+        "resellerGrossMargin": 0.2
+      }
+    },
+    {
+      "name": "Sidrune channel creation response",
+      "status": "PASS",
+      "detail": {
+        "responseKeys": [
+          "id",
+          "ids",
+          "results"
+        ],
+        "channelId": 1,
+        "ids": [
+          1
+        ]
+      }
+    },
+    {
+      "name": "Customer model discovery response",
+      "status": "PASS",
+      "detail": {
+        "modelCount": 16,
+        "containsAllEnabledModels": true,
+        "missingModels": [],
+        "channelType": 1,
+        "channelStatus": 1,
+        "configuredModels": "codex-auto-review,gpt-5.6-luna,gpt-5.6-sol,gpt-5.6-terra,gpt-6-astra,gpt-6-sol,gpt-6.1-sol,gpt-6.1-terra,gpt-6.2-astra,gpt-6.2-sol,gpt-6.3-astra,gpt-image-2,gpt-image-2.5-flare,gpt-image-2.5-sunburst,gpt-image-2.6-flare,gpt-image-2.6-sunburst",
+        "channelGroup": "default",
+        "channelPriority": 11,
+        "customerModelList": [
+          "codex-auto-review",
+          "gpt-5.6-luna",
+          "gpt-5.6-sol",
+          "gpt-5.6-terra",
+          "gpt-6-astra",
+          "gpt-6-sol",
+          "gpt-6.1-sol",
+          "gpt-6.1-terra",
+          "gpt-6.2-astra",
+          "gpt-6.2-sol",
+          "gpt-6.3-astra",
+          "gpt-image-2",
+          "gpt-image-2.5-flare",
+          "gpt-image-2.5-sunburst",
+          "gpt-image-2.6-flare",
+          "gpt-image-2.6-sunburst"
+        ],
+        "customerGroupNames": [
+          "default",
+          "vip"
+        ]
+      }
+    },
+    {
+      "name": "All Sidrune enabled models are visible to the customer",
+      "status": "PASS",
+      "detail": {
+        "modelCount": 16,
+        "missingCount": 0
+      }
+    },
+    {
+      "name": "Customer usage views hide internal channel IDs",
+      "status": "PASS",
+      "detail": {
+        "selfLogRows": 1,
+        "tokenLogRows": 1,
+        "exportedUsageRows": 1
+      }
+    },
+    {
+      "name": "New API relayed one paid streaming completion to Sidrune",
+      "status": "PASS",
+      "detail": {
+        "publicModel": "gpt-5.6-luna",
+        "reportedResponseModel": "gpt-5.6-luna",
+        "fakkahResellerGrossMargin": 0.2,
+        "responseModelMatchesPublicAlias": true,
+        "streamedChunks": 4,
+        "streamDone": true,
+        "streamedText": "OK",
+        "usage": {
+          "prompt_tokens": 4610,
+          "completion_tokens": 5,
+          "total_tokens": 4615,
+          "prompt_tokens_details": {
+            "cached_tokens": 4435
+          }
+        },
+        "walletQuotaDebited": 24,
+        "walletQuotaPerUsd": 500000,
+        "walletEquivalentUsd": 0.000048,
+        "usageLogRecorded": true
+      }
+    },
+    {
+      "name": "Provider credential absent from sampled gateway logs",
+      "status": "PASS"
+    }
+  ]
+}

@@ -1,0 +1,45 @@
+{
+  "runtime": "native / SQLite",
+  "checks": [
+    {
+      "name": "Patched local instance and dashboard assets",
+      "status": "PASS"
+    },
+    {
+      "name": "Account creation provisions one managed key and zero credit",
+      "status": "PASS"
+    },
+    {
+      "name": "Register local mock relay channel",
+      "status": "PASS"
+    },
+    {
+      "name": "Permissions, key ownership and one-use verification",
+      "status": "PASS"
+    },
+    {
+      "name": "Zero wallet sends nothing upstream",
+      "status": "PASS"
+    },
+    {
+      "name": "Full $10 confirmation credits stored amount once under concurrency and exact replay",
+      "status": "PASS"
+    },
+    {
+      "name": "Partial $8 credit closes $10 order; duplicate reference cannot credit another wallet",
+      "status": "PASS"
+    },
+    {
+      "name": "Positive but insufficient wallet sends nothing upstream",
+      "status": "PASS"
+    },
+    {
+      "name": "Rotation revokes old key, preserves token ID/balance/history, and new key is metered",
+      "status": "PASS"
+    },
+    {
+      "name": "No sampled credentials or payment references in gateway logs",
+      "status": "PASS"
+    }
+  ]
+}

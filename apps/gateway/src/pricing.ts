@@ -1,0 +1,1 @@
+export const RESALE_MARKUP_PERCENT = 30;

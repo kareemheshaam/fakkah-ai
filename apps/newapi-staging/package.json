@@ -1,0 +1,8 @@
+{
+  "name": "@fakkah/newapi-staging",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@cloudflare/containers": "0.3.7"
+  }
+}

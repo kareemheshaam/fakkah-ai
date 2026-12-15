@@ -1,0 +1,38 @@
+{
+  "name": "fakkah-ai",
+  "private": true,
+  "type": "module",
+  "workspaces": [
+    "apps/*"
+  ],
+  "engines": {
+    "node": ">=24 <27"
+  },
+  "scripts": {
+    "build": "npm run build -w @fakkah/dashboard",
+    "types": "wrangler types apps/gateway/worker-configuration.d.ts --include-env=false",
+    "typecheck": "npm run types && tsc -p apps/gateway && tsc -p apps/dashboard && wrangler types apps/newapi-staging/worker-configuration.d.ts --config wrangler.newapi-staging.jsonc --include-env=false && tsc -p apps/newapi-staging",
+    "db:local": "wrangler d1 migrations apply DB --local",
+    "dev": "wrangler dev --local --ip 127.0.0.1 --port 8787",
+    "dashboard:watch": "npm run build -w @fakkah/dashboard -- --watch",
+    "test": "npm run build && node --import tsx --test --test-concurrency=1 tests/*.test.mjs",
+    "check:bundle": "wrangler deploy --dry-run --outdir .wrangler/hosted-bundle && node scripts/check-hosted.mjs",
+    "bench:password": "node scripts/bench-password.mjs",
+    "sidrune:prepare": "node scripts/sidrune.mjs prepare",
+    "sidrune:arm": "node scripts/sidrune.mjs arm",
+    "sidrune:dev": "node scripts/sidrune.mjs dev",
+    "sidrune:smoke": "node scripts/sidrune.mjs smoke"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.5",
+    "miniflare": "5.20261208.1",
+    "openai": "7.74.0",
+    "tsx": "4.23.16",
+    "typescript": "6.0.3",
+    "wrangler": "4.173.1"
+  },
+  "dependencies": {
+    "@neon/config": "^1.14.21",
+    "@neon/env": "^2.1.24"
+  }
+}

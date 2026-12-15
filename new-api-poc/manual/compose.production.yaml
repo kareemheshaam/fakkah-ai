@@ -1,0 +1,97 @@
+services:
+  gateway:
+    image: fakkah/new-api-manual:v1.0.0-rc.52-fakkah-manual
+    restart: unless-stopped
+    command: [--log-dir, /data/logs]
+    environment:
+      HOST: 0.0.0.0
+      PORT: '3000'
+      TZ: Africa/Cairo
+      DEFAULT_LANGUAGE: en
+      FAKKAH_MANUAL_MODE: 'true'
+      GENERATE_DEFAULT_TOKEN: 'false'
+      DEBUG: 'false'
+      ERROR_LOG_ENABLED: 'false'
+      BATCH_UPDATE_ENABLED: 'false'
+      TRUSTED_PROXIES: 172.30.0.2/32
+      SESSION_COOKIE_SECURE: 'true'
+      SESSION_COOKIE_TRUSTED_URL: https://${PUBLIC_DOMAIN:?set PUBLIC_DOMAIN in .env.production}
+      SESSION_SECRET: ${SESSION_SECRET:?set SESSION_SECRET in .env.production}
+      CRYPTO_SECRET: ${CRYPTO_SECRET:?set CRYPTO_SECRET in .env.production}
+      SQL_DSN: ${DATABASE_URL_UNPOOLED:?pull DATABASE_URL_UNPOOLED from the permanent Neon branch}
+      SQL_MAX_IDLE_CONNS: '3'
+      SQL_MAX_OPEN_CONNS: '10'
+      SQL_MAX_LIFETIME: '300'
+      REDIS_CONN_STRING: redis://:${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.production}@redis:6379/0
+      NODE_NAME: fakkah-production
+    volumes:
+      - gateway-data:/data
+    networks:
+      proxy:
+        ipv4_address: 172.30.0.3
+      database: {}
+    depends_on:
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:3000/api/status]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+      start_period: 90s
+    security_opt:
+      - no-new-privileges:true
+
+  proxy:
+    image: caddy:2.11.9-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    environment:
+      PUBLIC_DOMAIN: ${PUBLIC_DOMAIN:?set PUBLIC_DOMAIN in .env.production}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      proxy:
+        ipv4_address: 172.30.0.2
+    depends_on:
+      gateway:
+        condition: service_healthy
+    security_opt:
+      - no-new-privileges:true
+
+  redis:
+    image: redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99
+    restart: unless-stopped
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:?set REDIS_PASSWORD in .env.production}
+    command: [sh, -ec, 'umask 077; printf "appendonly yes\nrequirepass %s\n" "$$REDIS_PASSWORD" > /tmp/redis.conf; exec docker-entrypoint.sh redis-server /tmp/redis.conf']
+    volumes:
+      - redis-data:/data
+    networks:
+      - database
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  proxy:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+  database:
+    internal: true
+
+volumes:
+  gateway-data:
+  redis-data:
+  caddy-data:
+  caddy-config:

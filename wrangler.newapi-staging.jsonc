@@ -1,0 +1,29 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fakkah-newapi-staging",
+  "main": "apps/newapi-staging/src/index.ts",
+  "compatibility_date": "2026-12-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": true,
+  "containers": [
+    {
+      "name": "fakkah-newapi",
+      "class_name": "NewApiContainer",
+      "image": "./new-api-poc/.local/manual-source/Dockerfile",
+      "image_build_context": "./new-api-poc/.local/manual-source",
+      "instance_type": "basic",
+      "max_instances": 1,
+      "observability": { "enabled": false }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "NEW_API_CONTAINER", "class_name": "NewApiContainer" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["NewApiContainer"] }
+  ],
+  "observability": { "enabled": false },
+  "upload_source_maps": false
+}

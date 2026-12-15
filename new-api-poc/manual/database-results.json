@@ -1,0 +1,238 @@
+{
+  "testDate": "2026-12-14",
+  "build": "v1.0.0-rc.52-fakkah-manual",
+  "traffic": "synthetic local fixture only; no live provider calls",
+  "environments": [
+    {
+      "database": "SQLite",
+      "version": "3.50.4",
+      "redis": null,
+      "freshDatabase": true,
+      "sameDatabaseRestarted": true,
+      "checks": [
+        {
+          "name": "Patched local instance and dashboard assets",
+          "status": "PASS"
+        },
+        {
+          "name": "Account creation provisions one managed key and zero credit",
+          "status": "PASS"
+        },
+        {
+          "name": "Register local mock relay channel",
+          "status": "PASS"
+        },
+        {
+          "name": "Permissions, key ownership and one-use verification",
+          "status": "PASS"
+        },
+        {
+          "name": "Zero wallet sends nothing upstream",
+          "status": "PASS"
+        },
+        {
+          "name": "Full $10 confirmation credits stored amount once under concurrency and exact replay",
+          "status": "PASS"
+        },
+        {
+          "name": "Partial $8 credit closes $10 order; duplicate reference cannot credit another wallet",
+          "status": "PASS"
+        },
+        {
+          "name": "Positive but insufficient wallet sends nothing upstream",
+          "status": "PASS"
+        },
+        {
+          "name": "Concurrent wallet requests reserve quota before upstream submission",
+          "status": "PASS"
+        },
+        {
+          "name": "Rotation revokes old key, preserves token ID/balance/history, and new key is metered",
+          "status": "PASS"
+        },
+        {
+          "name": "Restart repeats migrations and preserves wallet, orders, and key",
+          "status": "PASS"
+        },
+        {
+          "name": "No sampled credentials or payment references in gateway logs",
+          "status": "PASS"
+        }
+      ],
+      "upgradeFrom": "stock v1.0.0-rc.52 database",
+      "upgradeStatus": "PASS",
+      "upgradeRuntimeChecks": [
+        "Stock setup and pre-existing customer persisted after patched startup",
+        "Manual wallet order table created and accepted a new order",
+        "Second patched startup preserved the order and existing wallet balance"
+      ]
+    },
+    {
+      "database": "PostgreSQL",
+      "version": "17.10",
+      "redis": "7.4.9",
+      "freshDatabase": true,
+      "sameDatabaseRestarted": true,
+      "checks": [
+        {
+          "name": "Patched local instance and dashboard assets",
+          "status": "PASS"
+        },
+        {
+          "name": "Account creation provisions one managed key and zero credit",
+          "status": "PASS"
+        },
+        {
+          "name": "Register local mock relay channel",
+          "status": "PASS"
+        },
+        {
+          "name": "Permissions, key ownership and one-use verification",
+          "status": "PASS"
+        },
+        {
+          "name": "Zero wallet sends nothing upstream",
+          "status": "PASS"
+        },
+        {
+          "name": "Full $10 confirmation credits stored amount once under concurrency and exact replay",
+          "status": "PASS"
+        },
+        {
+          "name": "Partial $8 credit closes $10 order; duplicate reference cannot credit another wallet",
+          "status": "PASS"
+        },
+        {
+          "name": "Positive but insufficient wallet sends nothing upstream",
+          "status": "PASS"
+        },
+        {
+          "name": "Concurrent wallet requests reserve quota before upstream submission",
+          "status": "PASS"
+        },
+        {
+          "name": "Rotation revokes old key, preserves token ID/balance/history, and new key is metered",
+          "status": "PASS"
+        },
+        {
+          "name": "Restart repeats migrations and preserves wallet, orders, and key",
+          "status": "PASS"
+        },
+        {
+          "name": "No sampled credentials or payment references in gateway logs",
+          "status": "PASS"
+        }
+      ],
+      "upgradeFrom": "stock v1.0.0-rc.52 database",
+      "upgradeStatus": "PASS",
+      "upgradeRuntimeChecks": [
+        "Stock setup and pre-existing customer persisted after patched startup",
+        "Manual wallet order table created and accepted a new order",
+        "Second patched startup preserved the order and existing wallet balance"
+      ]
+    },
+    {
+      "database": "MySQL",
+      "version": "8.4.7",
+      "redis": "7.4.9",
+      "freshDatabase": true,
+      "sameDatabaseRestarted": true,
+      "checks": [
+        {
+          "name": "Patched local instance and dashboard assets",
+          "status": "PASS"
+        },
+        {
+          "name": "Account creation provisions one managed key and zero credit",
+          "status": "PASS"
+        },
+        {
+          "name": "Register local mock relay channel",
+          "status": "PASS"
+        },
+        {
+          "name": "Permissions, key ownership and one-use verification",
+          "status": "PASS"
+        },
+        {
+          "name": "Zero wallet sends nothing upstream",
+          "status": "PASS"
+        },
+        {
+          "name": "Full $10 confirmation credits stored amount once under concurrency and exact replay",
+          "status": "PASS"
+        },
+        {
+          "name": "Partial $8 credit closes $10 order; duplicate reference cannot credit another wallet",
+          "status": "PASS"
+        },
+        {
+          "name": "Positive but insufficient wallet sends nothing upstream",
+          "status": "PASS"
+        },
+        {
+          "name": "Concurrent wallet requests reserve quota before upstream submission",
+          "status": "PASS"
+        },
+        {
+          "name": "Rotation revokes old key, preserves token ID/balance/history, and new key is metered",
+          "status": "PASS"
+        },
+        {
+          "name": "Restart repeats migrations and preserves wallet, orders, and key",
+          "status": "PASS"
+        },
+        {
+          "name": "No sampled credentials or payment references in gateway logs",
+          "status": "PASS"
+        }
+      ],
+      "upgradeFrom": "stock v1.0.0-rc.52 database",
+      "upgradeStatus": "PASS",
+      "upgradeRuntimeChecks": [
+        "Stock setup and pre-existing customer persisted after patched startup",
+        "Manual wallet order table created and accepted a new order",
+        "Second patched startup preserved the order and existing wallet balance"
+      ]
+    }
+  ],
+  "additionalRuns": [
+    {
+      "testDate": "2026-12-15",
+      "database": "Neon PostgreSQL 18",
+      "branch": "newapi-staging",
+      "freshDatabase": true,
+      "redis": false,
+      "traffic": "synthetic local fixture only; no live provider calls",
+      "checks": [
+        "Patched instance and dashboard assets",
+        "Account creation provisions one managed key and zero credit",
+        "Mock relay channel registration and permissions",
+        "Only root can review payments or sync the Sidrune catalog",
+        "Zero wallet sends nothing upstream",
+        "Full $10 settlement credits once under concurrency and exact replay",
+        "Partial $8 settlement closes a $10 order; duplicate references cannot credit another wallet",
+        "Positive but insufficient wallet sends nothing upstream",
+        "Concurrent wallet requests reserve quota before upstream submission",
+        "Key rotation preserves the token row, balance, history, and usage metering",
+        "Customer dashboard and API-key usage logs contain no internal channel IDs",
+        "Restart repeats migrations and preserves the wallet, orders, and key",
+        "No sampled credentials or payment references in gateway logs"
+      ],
+      "result": "PASS"
+    }
+  ],
+  "images": {
+    "postgres": "postgres:17.10-alpine@sha256:742f40ea20b9ff2ff31db5458d127452988a2164df9e17441e191f3b72252193",
+    "mysql": "mysql:8.4.7@sha256:0426ec38c7a10aa45ba383887df7878f74ee70e2fd589c7b69207f3577901903",
+    "redis": "redis:7.4.9-alpine@sha256:6ab0b6e7381779332f97b8ca76193e45b0756f38d4c0dcda72dbb3c32061ab99"
+  },
+  "verificationCommands": [
+    "node .\\new-api-poc\\manual\\verify.mjs <absolute patched executable>",
+    "node .\\new-api-poc\\manual\\verify-upgrade.mjs <absolute stock executable> <absolute patched executable>"
+  ],
+  "upgradeSourceCommit": "04dfcbb7128982d78b63a2ecb15f6d20c7305f44",
+  "limitations": [
+    "Existing stock customer accounts remain present but are not auto-provisioned Fakkah managed relay keys."
+  ]
+}

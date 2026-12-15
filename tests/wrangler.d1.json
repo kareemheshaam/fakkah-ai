@@ -1,0 +1,5 @@
+{
+  "name": "fakkah-d1-test-proxy",
+  "compatibility_date": "2026-12-08",
+  "d1_databases": [{"binding":"DB","database_name":"fakkah-gateway","database_id":"00000000-0000-0000-0000-000000000001"}]
+}

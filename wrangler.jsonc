@@ -1,0 +1,18 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "fakkah-gateway", "main": "apps/gateway/src/index.ts",
+  "compatibility_date": "2026-12-08", "compatibility_flags": ["nodejs_compat"],
+  "build": {"command": "npm run build", "watch_dir": "apps/dashboard/src"},
+  "assets": {"directory":"./apps/dashboard/dist","not_found_handling":"single-page-application","run_worker_first":["/api/*","/v1/*"]},
+  "d1_databases": [{"binding":"DB","database_name":"fakkah-gateway","database_id":"c67aaa32-ed73-4367-8c7f-192acf634766","migrations_dir":"migrations"}],
+  "durable_objects": {"bindings":[{"name":"PASSWORD_HASHER","class_name":"PasswordHasher"}]},
+  "migrations": [{"tag":"v1","new_sqlite_classes":["PasswordHasher"]}],
+  "ratelimits": [
+    {"name":"AUTH_SOURCE","namespace_id":"48101","simple":{"limit":10,"period":60}},
+    {"name":"AUTH_ACCOUNT","namespace_id":"48102","simple":{"limit":5,"period":60}},
+    {"name":"GATEWAY_SOURCE","namespace_id":"48103","simple":{"limit":120,"period":60}},
+    {"name":"GATEWAY_CUSTOMER","namespace_id":"48104","simple":{"limit":60,"period":60}}
+  ],
+  "observability": {"enabled":false}, "upload_source_maps":false
+}
+
