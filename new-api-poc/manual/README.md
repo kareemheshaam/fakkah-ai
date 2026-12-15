@@ -73,10 +73,13 @@ docker image inspect fakkah/new-api-manual:v1.0.0-rc.52-fakkah-manual --format '
 ```
 
 OCI signup requires payment-card verification, ARM capacity can be unavailable,
-and Always Free instances may be reclaimed when idle. A free dynamic-DNS
-subdomain can temporarily replace a purchased domain; use a real domain before
-opening a public service to customers. Treat a free-tier setup as an invite-only
-pilot and keep encrypted backups outside the VM.
+and Always Free instances may be reclaimed when idle. A purchased domain is not
+required for a temporary pilot: assign the VM a public IPv4 address and set
+`PUBLIC_DOMAIN` to that address. The pinned Caddy 2.11.9 configuration requests
+a short-lived Let's Encrypt IP certificate and renews it automatically; keep
+ports 80 and 443 reachable. The URL will be an IP address rather than a branded
+domain. Treat this free-tier setup as an invite-only pilot and keep encrypted
+database backups outside the VM.
 
 `compose.production.yaml` provides Caddy-managed HTTPS, Redis on a private
 network, the permanent Neon PostgreSQL branch, secure session cookies, and a
@@ -87,14 +90,17 @@ production connection string without printing it:
 neon env pull --branch production --file manual/.env.production --env DATABASE_URL_UNPOOLED
 ```
 
-Then add `PUBLIC_DOMAIN` and separate random 32-byte hex values for
-`REDIS_PASSWORD`, `SESSION_SECRET`, and `CRYPTO_SECRET` to that ignored file.
+Then set `PUBLIC_DOMAIN` to the VM's public IPv4 address and add separate random
+32-byte hex values for `REDIS_PASSWORD`, `SESSION_SECRET`, and `CRYPTO_SECRET`
+to that ignored file.
 The compose file reads `DATABASE_URL_UNPOOLED`, the variable name Neon writes.
 Keep the file out of Git and readable only by the deployment operator. Never
-use the expiring `newapi-staging` branch for live customer data. Point the
-domain's DNS to the Linux host and allow inbound ports 80 and 443. Transfer the
-built image through a private registry or `docker save`/`docker load`; the
-local image tag is not published automatically.
+use the expiring `newapi-staging` branch for live customer data. Allow inbound
+ports 80 and 443 in both the OCI security list and the VM firewall; restrict
+SSH port 22 to the administrator's current IP. The public IPv4 is the API host,
+so no DNS record is required for the initial pilot. Transfer the built image
+through a private registry or `docker save`/`docker load`; the local image tag
+is not published automatically.
 
 From the project directory on the Linux host, first validate configuration,
 then start the services:

@@ -1,4 +1,13 @@
+{
+	acme_ca https://acme-v02.api.letsencrypt.org/directory
+}
+
 {$PUBLIC_DOMAIN} {
 	encode zstd gzip
+	tls {
+		issuer acme {
+			profile shortlived
+		}
+	}
 	reverse_proxy gateway:3000
 }
