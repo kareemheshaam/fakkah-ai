@@ -17,7 +17,7 @@ for command_name in docker "$OCI_CLI" mktemp python3 sha256sum awk; do
 done
 
 ENV_FILE="${FAKKAH_ENV_FILE:-/opt/fakkah/manual/.env.production}"
-POSTGRES_CLIENT_IMAGE="${POSTGRES_CLIENT_IMAGE:-postgres:18.2-alpine}"
+POSTGRES_CLIENT_IMAGE="${POSTGRES_CLIENT_IMAGE:-postgres:18.2-alpine@sha256:035b9ab53cfa147d7202b61f5f7782b939ae815b7d6bc81c96b7b42ff1fca950}"
 DOCKER_NETWORK_ARGS=()
 if [[ -n "${POSTGRES_CLIENT_NETWORK:-}" ]]; then
   DOCKER_NETWORK_ARGS=(--network "$POSTGRES_CLIENT_NETWORK")

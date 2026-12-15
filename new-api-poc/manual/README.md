@@ -189,12 +189,12 @@ permission to delete objects. One policy is:
 
 The scripts use OCI instance-principal authentication, so no OCI API signing
 key is saved on the VM. Install the official OCI CLI so its executable is at
-**/usr/local/bin/oci**, and pull the PostgreSQL 18 client image on the VM. Then
+**/usr/local/bin/oci**, and pull the pinned PostgreSQL client image on the VM. Then
 install the systemd units:
 
     sudo install -d -m 0750 /opt/fakkah/manual /etc/fakkah
     # Run from the New API checkout root on the VM.
-    sudo docker pull postgres:18.2-alpine
+    sudo docker pull postgres:18.2-alpine@sha256:035b9ab53cfa147d7202b61f5f7782b939ae815b7d6bc81c96b7b42ff1fca950
     sudo chmod 0750 manual/backup-neon.sh manual/restore-neon.sh
     sudo install -m 0644 manual/fakkah-db-backup.service manual/fakkah-db-backup.timer /etc/systemd/system/
     sudo install -o root -g root -m 0600 manual/backup.env.example /etc/fakkah/backup.env
