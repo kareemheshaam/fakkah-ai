@@ -11,11 +11,11 @@ An OpenAI-compatible, prepaid API gateway for text models from seven Sidrune mod
 
 ## Deployment status
 
-**Fakkah is not open for customer sign-ups yet.** The patched New API build under [`new-api-poc/manual`](new-api-poc/manual/README.md) runs on Cloudflare Workers + Containers with Neon PostgreSQL. Staging is private and its database is separate from production.
+**Fakkah is deployed over HTTPS but is not accepting customers or payments yet.** Both staging and production are private previews. The patched New API build under [`new-api-poc/manual`](new-api-poc/manual/README.md) runs on Cloudflare Workers + Containers with a separate Neon PostgreSQL database for each environment.
 
 The separate Worker in `apps/gateway` is an earlier prototype, not the production gateway. Monitor Cloudflare Container usage and Neon plan limits during the pilot.
 
-See the [launch handoff](new-api-poc/manual/LAUNCH.md) for verified deployment status and outstanding launch gates, and the [deployment guide](new-api-poc/manual/README.md) for build and operations instructions.
+See the [launch handoff](new-api-poc/manual/LAUNCH.md) for the verified model matrix and launch gates, the [first-customer checklist](new-api-poc/manual/FIRST-CUSTOMERS.md) for the invite-only pilot, and the [deployment guide](new-api-poc/manual/README.md) for build and operations instructions.
 
 ## Local prototype
 
@@ -48,9 +48,9 @@ The New API modification and this distribution are provided under AGPL-3.0. The 
 
 ## حالة الإطلاق
 
-**تسجيل العملاء العام مغلق حاليًا.** نسخة New API المعدّلة تستخدم Cloudflare Workers + Containers مع Neon PostgreSQL. بيئة الاختبار محمية ولها قاعدة منفصلة عن الإنتاج. لا تحتاج إلى Oracle لهذا المسار.
+**الموقع منشور على HTTPS كنسخة خاصة، ولسه مش بيستقبل عملاء أو مدفوعات.** بيئتا الاختبار والإنتاج تستخدمان Cloudflare Workers + Containers مع قاعدة Neon PostgreSQL منفصلة لكل بيئة. المسار ده لا يحتاج Oracle.
 
-يوجد Worker منفصل في `apps/gateway` وهو نموذج أولي أقدم، وليس بوابة New API المخصصة للإنتاج. تعليمات الإطلاق ومصدر New API المثبّت والـpatch وإعداد الإنتاج موجودة في [`دليل الإطلاق`](new-api-poc/manual/README.md). يبقى التسجيل مغلقًا حتى تجهيز استضافة HTTPS وتعليمات الدفع والدعم وقنوات العائلات السبع والتحقق من الإنتاج.
+الـWorker الموجود في `apps/gateway` نموذج أولي أقدم، وليس بوابة الإنتاج. [دليل الإطلاق](new-api-poc/manual/LAUNCH.md) فيه نتائج اختبار الموديلات والخطوات اللي لسه مطلوبة: تعليمات التحويل والدعم، مراجعة الشروط والخصوصية، التحقق من رصيد Sidrune وتأمين حساب الإدارة والنسخ الاحتياطية. بعد الخطوات دي نبدأ [بدعوات لعدد صغير من العملاء](new-api-poc/manual/FIRST-CUSTOMERS.md) قبل فتح التسجيل العام.
 
 ## الترخيص والمصدر
 
