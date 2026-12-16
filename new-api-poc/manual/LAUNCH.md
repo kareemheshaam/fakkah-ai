@@ -156,7 +156,9 @@ MFA, recovery-key custody, and consumer compliance.
    `ACCESS_MODE` to `public` but leave self-registration off. Run the preflight
    again with `--invite-only` before sending invites. The site is then
    reachable without a preview code, but customers need their invited
-   account and Fakkah API key. Decide separately whether to enable open
+   account and Fakkah API key. The [Worker access regression test](../../tests/newapi-access.test.mjs)
+   verifies both modes with local bindings; it is not evidence that the hosted
+   production URL has been opened or verified in invite-only mode. Decide separately whether to enable open
    registration after the pilot passes. The existing workers.dev hostname has
    HTTPS; if using a custom domain, add its exact HTTPS origin to
    `SESSION_COOKIE_TRUSTED_URL` and verify login again before marketing it.
