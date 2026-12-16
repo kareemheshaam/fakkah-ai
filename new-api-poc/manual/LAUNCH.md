@@ -4,8 +4,8 @@
 
 | Environment | Cloudflare version | Neon branch | Access |
 | --- | --- | --- | --- |
-| [Staging](https://fakkah-newapi-staging.karim-hesham1852.workers.dev/_preview) | `6874786d-3e06-4c88-9edb-8610cb3fed52` | `cloudflare-preview` | Preview code; registration closed |
-| [Production](https://fakkah-newapi-production.karim-hesham1852.workers.dev/_preview) | `ecad0d73-8bff-47cb-858f-c107657003ee` | `production` | Separate preview code; registration closed |
+| [Staging](https://fakkah-newapi-staging.karim-hesham1852.workers.dev/_preview) | `194b3745-911c-4a05-8e0f-b073cd196c41` | `cloudflare-preview` | Preview code; registration closed |
+| [Production](https://fakkah-newapi-production.karim-hesham1852.workers.dev/_preview) | `0e3ccd5c-d28a-42f3-9ab1-ad8d0aaf1888` | `production` | Separate preview code; registration closed |
 
 - Both Workers run the patched New API container. PostgreSQL keeps data when
   a container stops. The old D1 prototype is not the customer gateway.
@@ -48,18 +48,18 @@
 
 The 48 count describes catalog sync and pricing. A December 16 staging
 Chat Completions sweep and targeted retests verified a response and recorded
-usage/debit for **39 of 48** model IDs: GPT 9/11, Claude 10/11, DeepSeek 3/3,
+usage/debit for **41 of 48** model IDs: GPT 11/11, Claude 10/11, DeepSeek 3/3,
 GLM 3/4, Kimi 3/5, Gemini 9/9, and Grok 2/5. The original direct Sidrune
-sweep verified 38, then `grok-4.6` passed its retest. Only synthetic prompts
+sweep verified 38. Subsequent hosted retests passed for `grok-4.6`,
+`gpt-6-sol`, and `gpt-6.1-terra`. Only synthetic prompts
 were used. This is not an uptime guarantee. Do not advertise the following
 as tested-working until a retest passes:
 
 | Family | Did not pass this sweep |
 | --- | --- |
-| GPT | `gpt-6-sol`, `gpt-6.1-terra` (404) |
 | Claude | `claude-sonnet-4-5` (404) |
 | GLM | `glm-5.2` (400) |
-| Kimi | `kimi-k2.6`, `kimi-k3` (404) |
+| Kimi | `kimi-k2.6` (404), `kimi-k3` (400/404) |
 | Grok | `grok-4.5`, `grok-build`, `grok-composer-2.5-fast` (404) |
 
 All catalog entries remain available in the private preview. Preview/sync
