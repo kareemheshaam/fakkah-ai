@@ -57,3 +57,36 @@ uptime or compatibility guarantee.
   Check upstream credit and costs before increasing the cohort. If a balance,
   identity or routing issue is unresolved, stop inviting customers and use
   the rollback instructions; do not overwrite or credit balances ad hoc.
+
+### تجربة أول طلب — للعميل بعد تفعيل الدعوة
+
+1. من **Wallet** راجع تفاصيل التحويل وأنشئ طلب شحن قبل التحويل. ما تبعتش
+   بيانات دخول البنك أو رمز التحويل السري للدعم. بعد التأكيد راجع المبلغ في
+   المحفظة قبل أول طلب.
+2. من **API Key** اعرض مفتاح فكة الخاص بيك. احفظه في إعدادات تطبيقك كسِر،
+   مش في الكود أو في رابط. من **Guide** انسخ عنوان الـAPI اللي بينتهي بـ`/v1`.
+3. جرّب طلب نصّي قصير بـ`gpt-5.6-luna` لو لسه متاح وسعره واضح في الكتالوج.
+   المثال اليدوي ده بعد ما تضبط `FAKKAH_API_BASE` و`FAKKAH_API_KEY` في جلسة
+   PowerShell خاصة؛ ما تكتبش قيمة المفتاح في سجل الأوامر:
+
+   ```powershell
+   $base = $env:FAKKAH_API_BASE.TrimEnd('/')
+   $auth = @{ Authorization = "Bearer $env:FAKKAH_API_KEY" }
+   $body = @{
+     model = 'gpt-5.6-luna'
+     max_tokens = 32
+     messages = @(@{ role = 'user'; content = 'Reply with one word: ready.' })
+   } | ConvertTo-Json -Depth 4
+   Invoke-RestMethod "$base/chat/completions" -Method Post -Headers $auth `
+     -ContentType 'application/json' -Body $body
+   ```
+
+4. افتح **Usage** وطابق اسم الموديل وتكلفة الطلب مع فرق الرصيد. لو ظهر فرق
+   غير مفهوم أو الطلب اتكرر، ابعت للدعم رقم الطلب أو وقت الطلب؛ ما تبعتش
+   مفتاح الـAPI أو محتوى طلب حساس. دوّر المفتاح لو اتسرّب.
+
+**قبول التجربة (للمشغّل):** دوّن مرجع الشحن في سجل الإدارة فقط، وقارن
+المبلغ المستلم بالرصيد المضاف، ثم قارن فرق الرصيد بتكلفة طلب الاستهلاك.
+ما توسّعش الدعوات لو فيه فرق غير مفسّر، أو لو ظهر تنبيه رصيد المزوّد، أو لو
+مفيش نسخة احتياطية مجدولة حديثة وناجحة. راجع [دليل الإطلاق](LAUNCH.md)
+قبل استئناف استقبال المدفوعات.
