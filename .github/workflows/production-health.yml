@@ -15,7 +15,7 @@ jobs:
   check:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     environment: production-health
     steps:
       - name: Check initialized gateway and priced catalog
@@ -43,3 +43,28 @@ jobs:
           done
           echo "::error::Production health probe did not confirm a ready gateway and priced catalog."
           exit 1
+      - name: Check Sidrune credit and daily spend
+        if: ${{ !cancelled() }}
+        shell: bash
+        env:
+          MONITOR_TOKEN: ${{ secrets.FAKKAH_MONITOR_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          : "${MONITOR_TOKEN:?Missing health check credential}"
+          [[ "$MONITOR_TOKEN" =~ ^[0-9a-f]{64}$ ]]
+          origin=https://fakkah-newapi-production.karim-hesham1852.workers.dev
+          file="$(mktemp)"
+          trap 'rm -f "$file"' EXIT
+          if ! code="$(printf 'Authorization: Bearer %s\n' "$MONITOR_TOKEN" |
+             curl --silent --show-error --max-time 205 --header @- \
+             --output "$file" --write-out '%{http_code}' "$origin/_ops/sidrune-budget")" ||
+             [[ "$code" != 200 ]] ||
+             ! jq -e '.checked == 7 and (.credit_low | type) == "boolean" and (.daily_spend_high | type) == "boolean"' "$file" >/dev/null; then
+            echo '::error::Sidrune credit and spend could not be verified for all seven channels.'
+            exit 1
+          fi
+          jq -c '{checked,credit_low,daily_spend_high}' "$file"
+          if ! jq -e '.credit_low == false and .daily_spend_high == false' "$file" >/dev/null; then
+            echo '::error::Sidrune provider alert: low credit or high daily spend. Review the provider dashboard.'
+            exit 1
+          fi

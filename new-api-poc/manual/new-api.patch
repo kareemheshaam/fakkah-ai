@@ -1210,39 +1210,6 @@ index 46195c2..1d19971 100644
  		tokenRoute.Use(middleware.TokenOperationAudit())
  		{
  			tokenRoute.GET("/", controller.GetAllTokens)
-diff --git a/router/fakkah_manual.go b/router/fakkah_manual.go
-new file mode 100644
-index 0000000..1047a4e
---- /dev/null
-+++ b/router/fakkah_manual.go
-@@ -0,0 +1,27 @@
-+// Fakkah AI modification, 2026. Distributed under the upstream AGPL-3.0 terms.
-+package router
-+
-+import (
-+	"github.com/QuantumNous/new-api/controller"
-+	"github.com/QuantumNous/new-api/middleware"
-+	"github.com/gin-gonic/gin"
-+)
-+
-+func registerFakkahRoutes(api *gin.RouterGroup) {
-+	limitedBody := middleware.AnonymousRequestBodyLimit()
-+	customer := api.Group("/fakkah", middleware.DisableCache(), middleware.UserAuth(), middleware.FakkahBrowserSession())
-+	customer.GET("/orders", controller.FakkahCustomerOrders)
-+	customer.GET("/payment-settings", controller.FakkahCustomerPaymentSettings)
-+	customer.POST("/orders", limitedBody, middleware.UserCriticalRateLimit("fakkah-orders"), controller.FakkahCreateOrder)
-+	customer.POST("/key/reveal", middleware.UserCriticalRateLimit("fakkah-keys"), controller.FakkahRevealKey)
-+	customer.POST("/key/rotate", middleware.UserCriticalRateLimit("fakkah-keys"), controller.FakkahRotateKey)
-+
-+	root := api.Group("/fakkah/admin", middleware.DisableCache(), middleware.AdminAuth(), middleware.RootAuth(), middleware.FakkahBrowserSession())
-+	root.GET("/orders", controller.FakkahAdminOrders)
-+	root.GET("/payment-settings", controller.FakkahAdminPaymentSettings)
-+	root.PUT("/payment-settings", limitedBody, controller.FakkahUpdatePaymentSettings)
-+	root.POST("/orders/:id/settle", limitedBody, middleware.UserCriticalRateLimit("fakkah-settle"), controller.FakkahSettleOrder)
-+	sidrune := root.Group("/sidrune")
-+	sidrune.POST("/preview", limitedBody, controller.FakkahSidrunePreviewPost)
-+	sidrune.POST("/sync", limitedBody, controller.FakkahSidruneSync)
-+}
 diff --git a/router/relay-router.go b/router/relay-router.go
 index ea907ac..6f8b64b 100644
 --- a/router/relay-router.go
@@ -5913,3 +5880,414 @@ index d3e46a0c301a7b7e3c62b726c879b1284f73bba3..6b8327e9bf8453869224b8c1291dcf8b
  			user.Username = "wechat_" + strconv.Itoa(model.GetMaxUserId()+1)
  			user.DisplayName = "WeChat User"
  			user.Role = common.RoleCommonUser
+diff --git a/controller/fakkah_sidrune_budget.go b/controller/fakkah_sidrune_budget.go
+new file mode 100644
+index 0000000..37826e7
+--- /dev/null
++++ b/controller/fakkah_sidrune_budget.go
+@@ -0,0 +1,159 @@
++// Fakkah AI modification, 2026. Distributed under the upstream AGPL-3.0 terms.
++package controller
++
++import (
++	"context"
++	"crypto/subtle"
++	"encoding/json"
++	"errors"
++	"io"
++	"math"
++	"net/http"
++	"os"
++	"strconv"
++	"strings"
++	"time"
++
++	"github.com/QuantumNous/new-api/common"
++	"github.com/QuantumNous/new-api/constant"
++	"github.com/QuantumNous/new-api/model"
++	"github.com/gin-gonic/gin"
++	"golang.org/x/sync/errgroup"
++)
++
++const sidruneCreditFloor = 5
++const sidruneDailyCap = 10
++
++type sidruneBudgetSnapshot struct {
++	Valid     bool     `json:"isValid"`
++	Unit      string   `json:"unit"`
++	Remaining *float64 `json:"remaining"`
++	Usage     struct {
++		Today struct {
++			Actual *float64 `json:"actual_cost"`
++		} `json:"today"`
++	} `json:"usage"`
++}
++
++type sidruneBudgetCheck struct {
++	Checked        int  `json:"checked"`
++	CreditLow      bool `json:"credit_low"`
++	DailySpendHigh bool `json:"daily_spend_high"`
++}
++
++// FakkahSidruneBudget is for the authenticated Worker health probe, never
++// customer traffic. Neither upstream/provider errors nor amounts leave here.
++func FakkahSidruneBudget(c *gin.Context) {
++	token := os.Getenv("HEALTHCHECK_TOKEN")
++	if !common.FakkahManualMode || len(token) != 64 ||
++		subtle.ConstantTimeCompare([]byte(c.GetHeader("Authorization")), []byte("Bearer "+token)) != 1 {
++		c.Status(http.StatusNotFound)
++		return
++	}
++	c.Header("Cache-Control", "no-store")
++	ctx, cancel := context.WithTimeout(c.Request.Context(), 15*time.Second)
++	defer cancel()
++	budget, err := checkFakkahSidruneBudget(ctx)
++	if err != nil {
++		// A missing observation is not a healthy balance.
++		c.JSON(http.StatusServiceUnavailable, gin.H{"checked": 0})
++		return
++	}
++	c.JSON(http.StatusOK, budget)
++}
++
++func checkFakkahSidruneBudget(ctx context.Context) (sidruneBudgetCheck, error) {
++	failed := errors.New("Sidrune budget unavailable")
++	ids, err := sidruneBudgetChannelIDs(os.Getenv("SIDRUNE_BUDGET_CHANNEL_IDS"))
++	if err != nil {
++		return sidruneBudgetCheck{}, failed
++	}
++	var channels []model.Channel
++	if err := model.DB.WithContext(ctx).Select("id", "key", "type", "status", "base_url", "channel_info").
++		Where("id IN ?", ids).Find(&channels).Error; err != nil || len(channels) != len(ids) {
++		return sidruneBudgetCheck{}, failed
++	}
++	seenKeys := map[string]bool{}
++	for _, c := range channels {
++		k := strings.TrimSpace(c.Key)
++		if seenKeys[k] || !strings.HasPrefix(k, "sk-") ||
++			strings.ContainsAny(k, "\r\n\t ") || c.Status != common.ChannelStatusEnabled ||
++			c.ChannelInfo.IsMultiKey || c.Type != constant.ChannelTypeOpenAI || c.BaseURL == nil ||
++			strings.TrimRight(strings.TrimSpace(*c.BaseURL), "/") != sidruneCatalogURL {
++			return sidruneBudgetCheck{}, failed
++		}
++		seenKeys[k] = true
++	}
++	client := &http.Client{Timeout: 12 * time.Second,
++		CheckRedirect: func(_ *http.Request, _ []*http.Request) error { return http.ErrUseLastResponse }}
++	group, probeCtx := errgroup.WithContext(ctx)
++	rows := make([]sidruneBudgetSnapshot, len(channels))
++	for index, channel := range channels {
++		group.Go(func() error {
++			req, err := http.NewRequestWithContext(probeCtx, http.MethodGet, sidruneCatalogURL+"/v1/usage", nil)
++			if err != nil {
++				return failed
++			}
++			req.Header.Set("Accept", "application/json")
++			req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(channel.Key))
++			res, err := client.Do(req)
++			if err != nil {
++				return failed
++			}
++			defer res.Body.Close()
++			if res.StatusCode != http.StatusOK || !strings.Contains(strings.ToLower(res.Header.Get("Content-Type")), "json") {
++				return failed
++			}
++			const maxBytes = 64 << 10
++			body, err := io.ReadAll(io.LimitReader(res.Body, maxBytes+1))
++			if err != nil || len(body) > maxBytes || json.Unmarshal(body, &rows[index]) != nil {
++				return failed
++			}
++			return nil
++		})
++	}
++	if err := group.Wait(); err != nil {
++		return sidruneBudgetCheck{}, failed
++	}
++	return evaluateSidruneBudget(rows)
++}
++
++func evaluateSidruneBudget(rows []sidruneBudgetSnapshot) (sidruneBudgetCheck, error) {
++	budget := sidruneBudgetCheck{}
++	spend := 0.0
++	if len(rows) != len(sidruneFamilyGroups) {
++		return budget, errors.New("Sidrune budget observations missing")
++	}
++	for _, row := range rows {
++		cost := row.Usage.Today.Actual
++		if !row.Valid || row.Unit != "USD" || row.Remaining == nil || cost == nil ||
++			math.IsNaN(*row.Remaining) || math.IsInf(*row.Remaining, 0) ||
++			math.IsNaN(*cost) || math.IsInf(*cost, 0) || *cost < 0 {
++			return sidruneBudgetCheck{}, errors.New("Sidrune budget observation invalid")
++		}
++		budget.CreditLow = budget.CreditLow || *row.Remaining < sidruneCreditFloor
++		spend += *cost
++	}
++	budget.Checked = len(rows)
++	budget.DailySpendHigh = spend >= sidruneDailyCap
++	return budget, nil
++}
++
++func sidruneBudgetChannelIDs(raw string) ([]int, error) {
++	parts := strings.Split(raw, ",")
++	invalid := errors.New("expected distinct Sidrune budget channel IDs")
++	if len(parts) != len(sidruneFamilyGroups) {
++		return nil, invalid
++	}
++	ids := make([]int, 0, len(parts))
++	seen := map[int]bool{}
++	for _, rawID := range parts {
++		id, err := strconv.Atoi(strings.TrimSpace(rawID))
++		if err != nil || id < 1 || seen[id] {
++			return nil, invalid
++		}
++		ids = append(ids, id)
++		seen[id] = true
++	}
++	return ids, nil
++}
+diff --git a/controller/fakkah_sidrune_budget_test.go b/controller/fakkah_sidrune_budget_test.go
+new file mode 100644
+index 0000000..f728586
+--- /dev/null
++++ b/controller/fakkah_sidrune_budget_test.go
+@@ -0,0 +1,42 @@
++// Fakkah AI modification, 2026. Distributed under the upstream AGPL-3.0 terms.
++package controller
++
++import "testing"
++
++func TestEvaluateSidruneBudget(t *testing.T) {
++	rows := make([]sidruneBudgetSnapshot, len(sidruneFamilyGroups))
++	for i := range rows {
++		balance, cost := 6.0, 1.0
++		rows[i].Valid, rows[i].Unit, rows[i].Remaining, rows[i].Usage.Today.Actual = true, "USD", &balance, &cost
++	}
++	got, err := evaluateSidruneBudget(rows)
++	if err != nil || got.Checked != 7 || got.CreditLow || got.DailySpendHigh {
++		t.Fatal("unexpected flags with sufficient shared credit and low spend")
++	}
++	balance, cost := 4.0, 4.0
++	rows[3].Remaining, rows[3].Usage.Today.Actual = &balance, &cost
++	got, err = evaluateSidruneBudget(rows)
++	if err != nil || !got.CreditLow || !got.DailySpendHigh {
++		t.Fatal("missing low-credit or spend warning")
++	}
++	for _, invalid := range [][]sidruneBudgetSnapshot{nil, rows[:6]} {
++		if _, err := evaluateSidruneBudget(invalid); err == nil {
++			t.Fatal("missing channel observations were treated as healthy")
++		}
++	}
++	rows[2].Usage.Today.Actual = nil
++	if _, err := evaluateSidruneBudget(rows); err == nil {
++		t.Fatal("missing daily cost was treated as zero")
++	}
++}
++
++func TestSidruneBudgetChannelIDs(t *testing.T) {
++	if ids, err := sidruneBudgetChannelIDs("8, 9,10,11,12,13,14"); err != nil || len(ids) != 7 || ids[0] != 8 {
++		t.Fatal("distinct environment channel IDs not accepted")
++	}
++	for _, raw := range []string{"", "1,2,3,4,5,6", "1,2,3,4,5,6,6", "1,2,3,4,5,6,0", "1,2,3,4,5,6,nan"} {
++		if _, err := sidruneBudgetChannelIDs(raw); err == nil {
++			t.Fatal("invalid channel IDs accepted")
++		}
++	}
++}
+diff --git a/main.go b/main.go
+index 5ac35f7..0cc37a9 100644
+--- a/main.go
++++ b/main.go
+@@ -237,9 +237,17 @@ func main() {
+ 		port = strconv.Itoa(*common.Port)
+ 	}
+ 
++	var handler http.Handler = server
++	if os.Getenv("FAKKAH_CLOUDFLARE_EDGE_ADDRESS") == "true" {
++		if os.Getenv("TRUSTED_PROXIES") != "none" || os.Getenv("SESSION_SECRET") == "" {
++			common.FatalLog(common.LogText("Cloudflare edge address requires TRUSTED_PROXIES=none and SESSION_SECRET"))
++			return
++		}
++		handler = middleware.FakkahEdgeAddress(server, os.Getenv("SESSION_SECRET"))
++	}
+ 	srv := &http.Server{
+ 		Addr:    net.JoinHostPort(host, port),
+-		Handler: server,
++		Handler: handler,
+ 	}
+ 
+ 	go func() {
+diff --git a/middleware/fakkah_edge_address.go b/middleware/fakkah_edge_address.go
+new file mode 100644
+index 0000000..57ce74c
+--- /dev/null
++++ b/middleware/fakkah_edge_address.go
+@@ -0,0 +1,65 @@
++package middleware
++
++import (
++	"crypto/hmac"
++	"crypto/sha256"
++	"encoding/hex"
++	"net"
++	"net/http"
++	"net/netip"
++	"strconv"
++	"strings"
++	"time"
++)
++
++const edgeAddressHeader = "X-Fakkah-Edge-Address"
++const edgeAddressDomain = "fakkah-edge-address-v1\n"
++
++// FakkahEdgeAddress is enabled only on the private Cloudflare container path.
++// Rewrite the socket address before Gin routing so both the outer and plugin
++// engines see the verified address without trusting public forwarding headers.
++func FakkahEdgeAddress(next http.Handler, sessionSecret string) http.Handler {
++	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
++		values := r.Header.Values(edgeAddressHeader)
++		r.Header.Del(edgeAddressHeader)
++		if len(values) == 1 && sessionSecret != "" {
++			if ip, ok := verifiedFakkahEdgeAddress(values[0], sessionSecret, time.Now()); ok {
++				r.RemoteAddr = net.JoinHostPort(ip, "0")
++			}
++		}
++		next.ServeHTTP(w, r)
++	})
++}
++
++func verifiedFakkahEdgeAddress(raw, key string, now time.Time) (string, bool) {
++	if len(raw) > 128 {
++		return "", false
++	}
++	timestamp, rest, ok := strings.Cut(raw, " ")
++	if !ok {
++		return "", false
++	}
++	ip, digest, ok := strings.Cut(rest, " ")
++	if !ok || len(digest) != sha256.Size*2 {
++		return "", false
++	}
++	seconds, err := strconv.ParseInt(timestamp, 10, 64)
++	// Allow for a cold container start (up to 180 seconds) before verification.
++	if err != nil || seconds < now.Unix()-240 || seconds > now.Unix()+15 {
++		return "", false
++	}
++	address, err := netip.ParseAddr(ip)
++	if err != nil || address.Zone() != "" {
++		return "", false
++	}
++	received, err := hex.DecodeString(digest)
++	if err != nil {
++		return "", false
++	}
++	mac := hmac.New(sha256.New, []byte(key))
++	_, _ = mac.Write([]byte(edgeAddressDomain + timestamp + " " + ip))
++	if !hmac.Equal(mac.Sum(nil), received) {
++		return "", false
++	}
++	return address.Unmap().String(), true
++}
+diff --git a/middleware/fakkah_edge_address_test.go b/middleware/fakkah_edge_address_test.go
+new file mode 100644
+index 0000000..ee75cc9
+--- /dev/null
++++ b/middleware/fakkah_edge_address_test.go
+@@ -0,0 +1,64 @@
++package middleware
++
++import (
++	"net/http"
++	"net/http/httptest"
++	"testing"
++	"time"
++
++	"github.com/gin-gonic/gin"
++)
++
++const testEdgeSecret = "fixture-only-not-a-service-secret"
++const testEdgeTime = "1797384000"
++const testEdgeProof = "1797384000 2001:DB8::1 b84b3aec78cd3acccceb7073b257bb51d346a43525f421c72e1005c665955fc2"
++
++func TestVerifiedFakkahEdgeAddress(t *testing.T) {
++	stamp := time.Unix(1797384000, 0)
++	for _, tc := range []struct {
++		name, proof, key, expected string
++		now                        time.Time
++	}{
++		{"worker fixture", testEdgeProof, testEdgeSecret, "2001:db8::1", stamp},
++		{"wrong key", testEdgeProof, "wrong", "", stamp},
++		{"address tampered", testEdgeTime + " 2001:db8::2" + testEdgeProof[len(testEdgeTime+" 2001:DB8::1"):], testEdgeSecret, "", stamp},
++		{"missing proof", "", testEdgeSecret, "", stamp},
++		{"malformed proof", testEdgeTime + " test invalid", testEdgeSecret, "", stamp},
++		{"stale proof", testEdgeProof, testEdgeSecret, "", stamp.Add(241 * time.Second)},
++		{"future proof", testEdgeProof, testEdgeSecret, "", stamp.Add(-16 * time.Second)},
++	} {
++		t.Run(tc.name, func(t *testing.T) {
++			address, ok := verifiedFakkahEdgeAddress(tc.proof, tc.key, tc.now)
++			if ok != (tc.expected != "") || address != tc.expected {
++				t.Fatal("unexpected verification result")
++			}
++		})
++	}
++}
++
++func TestFakkahEdgeAddressFallsBackAndStripsProof(t *testing.T) {
++	gin.SetMode(gin.TestMode)
++	engine := gin.New()
++	if err := engine.SetTrustedProxies(nil); err != nil {
++		t.Fatal(err)
++	}
++	engine.GET("/", func(c *gin.Context) {
++		if c.GetHeader(edgeAddressHeader) != "" {
++			t.Error("internal proof reached application")
++		}
++		c.String(http.StatusOK, c.ClientIP())
++	})
++	handler := FakkahEdgeAddress(engine, testEdgeSecret)
++	for _, proof := range [][]string{nil, {"invalid"}, {testEdgeProof, testEdgeProof}} {
++		req := httptest.NewRequest(http.MethodGet, "/", nil)
++		req.RemoteAddr = "10.0.0.1:12345"
++		req.Header.Set("X-Forwarded-For", "203.0.113.10")
++		req.Header.Set("X-Real-IP", "203.0.113.11")
++		req.Header[http.CanonicalHeaderKey(edgeAddressHeader)] = proof
++		res := httptest.NewRecorder()
++		handler.ServeHTTP(res, req)
++		if res.Body.String() != "10.0.0.1" {
++			t.Fatal("unverified data changed the socket address")
++		}
++	}
++}
+diff --git a/router/fakkah_manual.go b/router/fakkah_manual.go
+new file mode 100644
+index 0000000..ab5e1c7
+--- /dev/null
++++ b/router/fakkah_manual.go
+@@ -0,0 +1,28 @@
++// Fakkah AI modification, 2026. Distributed under the upstream AGPL-3.0 terms.
++package router
++
++import (
++	"github.com/QuantumNous/new-api/controller"
++	"github.com/QuantumNous/new-api/middleware"
++	"github.com/gin-gonic/gin"
++)
++
++func registerFakkahRoutes(api *gin.RouterGroup) {
++	api.GET("/fakkah/internal/sidrune-budget", middleware.DisableCache(), controller.FakkahSidruneBudget)
++	limitedBody := middleware.AnonymousRequestBodyLimit()
++	customer := api.Group("/fakkah", middleware.DisableCache(), middleware.UserAuth(), middleware.FakkahBrowserSession())
++	customer.GET("/orders", controller.FakkahCustomerOrders)
++	customer.GET("/payment-settings", controller.FakkahCustomerPaymentSettings)
++	customer.POST("/orders", limitedBody, middleware.UserCriticalRateLimit("fakkah-orders"), controller.FakkahCreateOrder)
++	customer.POST("/key/reveal", middleware.UserCriticalRateLimit("fakkah-keys"), controller.FakkahRevealKey)
++	customer.POST("/key/rotate", middleware.UserCriticalRateLimit("fakkah-keys"), controller.FakkahRotateKey)
++
++	root := api.Group("/fakkah/admin", middleware.DisableCache(), middleware.AdminAuth(), middleware.RootAuth(), middleware.FakkahBrowserSession())
++	root.GET("/orders", controller.FakkahAdminOrders)
++	root.GET("/payment-settings", controller.FakkahAdminPaymentSettings)
++	root.PUT("/payment-settings", limitedBody, controller.FakkahUpdatePaymentSettings)
++	root.POST("/orders/:id/settle", limitedBody, middleware.UserCriticalRateLimit("fakkah-settle"), controller.FakkahSettleOrder)
++	sidrune := root.Group("/sidrune")
++	sidrune.POST("/preview", limitedBody, controller.FakkahSidrunePreviewPost)
++	sidrune.POST("/sync", limitedBody, controller.FakkahSidruneSync)
++}

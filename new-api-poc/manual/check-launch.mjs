@@ -11,7 +11,7 @@ async function main() {
   const call = (path, options) => fetch(origin + path, {
     redirect: 'manual', signal: AbortSignal.timeout(210_000), ...options,
   })
-  for (const path of ['/', '/pricing', '/source.zip', '/api/status', '/_health']) {
+  for (const path of ['/', '/pricing', '/source.zip', '/api/status', '/_health', '/_ops/sidrune-budget']) {
     const response = await call(path)
     assert.equal(response.status, 404, 'Unexpected anonymous status for ' + path)
     await response.body?.cancel()
@@ -21,6 +21,12 @@ async function main() {
   const health = await probe.json()
   assert(health.ready && health.models > 0 && health.models === health.priced)
   assert.equal(health.registration_open, false, 'Registration must be closed at preflight')
+  const budgetProbe = await call('/_ops/sidrune-budget', { headers: { Authorization: `Bearer ${token}` } })
+  assert.equal(budgetProbe.status, 200, 'Provider credit/spend could not be verified')
+  const budget = await budgetProbe.json()
+  assert.equal(budget.checked, 7, 'Missing provider channel observations')
+  assert.equal(budget.credit_low, false, 'Provider credit is below the alert floor')
+  assert.equal(budget.daily_spend_high, false, 'Provider spend reached the daily alert threshold')
   const entry = await call('/_preview', {
     method: 'POST', headers: { Origin: origin }, body: new URLSearchParams({ code: preview }),
   })
@@ -36,6 +42,7 @@ async function main() {
   console.log(JSON.stringify({
     technical: 'pass',
     models: health.models,
+    providerChannelsChecked: budget.checked,
     registrationOpen: health.registration_open,
     legalConfigured: health.legal_configured,
     paymentConfigured: health.payment_configured,

@@ -10,7 +10,8 @@
     "ACCESS_MODE": "preview",
     "SESSION_COOKIE_TRUSTED_URL": "https://fakkah-newapi-staging.karim-hesham1852.workers.dev",
     "NODE_NAME": "fakkah-newapi-staging",
-    "CONTAINER_REVISION": "2026-12-16-signup-gate"
+    "CONTAINER_REVISION": "2026-12-16-ops-r2",
+    "SIDRUNE_BUDGET_CHANNEL_IDS": "1,2,3,4,5,6,7"
   },
   "assets": {
     "directory": "./.local/source-release",

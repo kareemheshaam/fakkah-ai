@@ -90,6 +90,7 @@ try {
         @{ Path = (Join-Path $repo 'new-api-poc\manual\build.ps1'); Entry = 'fakkah/new-api-poc/manual/build.ps1' },
         @{ Path = (Join-Path $repo 'new-api-poc\manual\build-image.ps1'); Entry = 'fakkah/new-api-poc/manual/build-image.ps1' },
         @{ Path = (Join-Path $repo 'apps\newapi-staging\src\index.ts'); Entry = 'fakkah/apps/newapi-staging/src/index.ts' },
+        @{ Path = (Join-Path $repo 'apps\newapi-staging\src\edge-address.ts'); Entry = 'fakkah/apps/newapi-staging/src/edge-address.ts' },
         @{ Path = (Join-Path $repo 'apps\newapi-staging\worker-configuration.d.ts'); Entry = 'fakkah/apps/newapi-staging/worker-configuration.d.ts' },
         @{ Path = (Join-Path $repo 'wrangler.newapi-staging.jsonc'); Entry = 'fakkah/wrangler.newapi-staging.jsonc' },
         @{ Path = (Join-Path $repo 'wrangler.newapi-production.jsonc'); Entry = 'fakkah/wrangler.newapi-production.jsonc' }

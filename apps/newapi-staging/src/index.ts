@@ -1,11 +1,13 @@
 import { DurableObject } from "cloudflare:workers";
 import { Container } from "@cloudflare/containers";
+import { setEdgeAddressProof } from "./edge-address";
 
 interface Env {
   NEW_API_CONTAINER_DURABLE: DurableObjectNamespace<NewApiContainerDurable>;
   SOURCE_ASSETS: Fetcher;
   PREVIEW_TOKEN?: string;
   HEALTHCHECK_TOKEN?: string;
+  SIDRUNE_BUDGET_CHANNEL_IDS?: string;
   ACCESS_MODE: "preview" | "public";
   SQL_DSN: string;
   SESSION_SECRET: string;
@@ -20,6 +22,8 @@ const previewPath = "/_preview";
 const sourcePath = "/source";
 const sourceArchivePath = "/source.zip";
 const healthPath = "/_health";
+const budgetPath = "/_ops/sidrune-budget";
+const internalBudgetPath = "/api/fakkah/internal/sidrune-budget";
 const containerPort = 3000;
 const containerIdleTimeoutMs = 5 * 60 * 1000;
 const containerStartupTimeoutMs = 180 * 1000;
@@ -70,6 +74,31 @@ async function healthCheck(env: Env): Promise<Response> {
     console.error("Fakkah health check could not reach New API");
     return Response.json({ ready: false }, { status: 503, headers: noStore });
   }
+}
+
+function authorizedMonitor(request: Request, env: Env): boolean {
+  const token = env.HEALTHCHECK_TOKEN;
+  return request.method === "GET" && !!token && secureEqual(request.headers.get("Authorization") ?? "", `Bearer ${token}`);
+}
+
+async function budgetCheck(env: Env): Promise<Response> {
+  try {
+    const response = await newApiContainer(env).fetch(new Request(new URL(internalBudgetPath, env.SESSION_COOKIE_TRUSTED_URL), {
+      headers: { Authorization: `Bearer ${env.HEALTHCHECK_TOKEN}`, Accept: "application/json" },
+      signal: AbortSignal.timeout(containerStartupTimeoutMs + 20_000),
+    }));
+    if (response.ok && response.headers.get("Content-Type")?.includes("application/json")) {
+      const result = await response.json() as { checked?: number; credit_low?: boolean; daily_spend_high?: boolean };
+      if (result?.checked === 7 && typeof result.credit_low === "boolean" && typeof result.daily_spend_high === "boolean") {
+        return Response.json({ checked: result.checked, credit_low: result.credit_low, daily_spend_high: result.daily_spend_high }, { headers: noStore });
+      }
+    } else {
+      await response.body?.cancel();
+    }
+  } catch {
+    // Never log provider responses, amounts, or credentials.
+  }
+  return Response.json({ checked: 0 }, { status: 503, headers: noStore });
 }
 
 function cookieValue(request: Request, name: string): string | undefined {
@@ -157,12 +186,15 @@ function containerEnvironment(env: Env): Record<string, string> {
     ERROR_LOG_ENABLED: "false",
     BATCH_UPDATE_ENABLED: "false",
     TRUSTED_PROXIES: "none",
+    FAKKAH_CLOUDFLARE_EDGE_ADDRESS: "true",
     SESSION_COOKIE_SECURE: "true",
     SESSION_COOKIE_TRUSTED_URL: env.SESSION_COOKIE_TRUSTED_URL,
     SESSION_SECRET: env.SESSION_SECRET,
     CRYPTO_SECRET: env.CRYPTO_SECRET,
     SQL_DSN: env.SQL_DSN,
     NODE_NAME: env.NODE_NAME,
+    HEALTHCHECK_TOKEN: env.HEALTHCHECK_TOKEN ?? "",
+    SIDRUNE_BUDGET_CHANNEL_IDS: env.SIDRUNE_BUDGET_CHANNEL_IDS ?? "",
   };
 }
 
@@ -263,12 +295,14 @@ export default {
     const hasPreviewCookie =
       previewEnabled && cookie !== undefined && secureEqual(cookie, previewToken);
 
-    if (url.pathname === healthPath) {
-      const token = env.HEALTHCHECK_TOKEN;
-      if (request.method !== "GET" || !token || !secureEqual(request.headers.get("Authorization") ?? "", `Bearer ${token}`)) {
+    if (url.pathname === internalBudgetPath) {
+      return new Response("Not found", { status: 404, headers: noStore });
+    }
+    if (url.pathname === healthPath || url.pathname === budgetPath) {
+      if (!authorizedMonitor(request, env)) {
         return new Response("Not found", { status: 404, headers: noStore });
       }
-      return healthCheck(env);
+      return url.pathname === healthPath ? healthCheck(env) : budgetCheck(env);
     }
 
     if (url.pathname === previewPath) {
@@ -321,6 +355,7 @@ export default {
         .filter((item) => item && !item.startsWith(previewCookie + "="));
       if (cookies.length) headers.set("Cookie", cookies.join("; "));
       else headers.delete("Cookie");
+      await setEdgeAddressProof(request, headers, new URL(env.SESSION_COOKIE_TRUSTED_URL).origin, env.SESSION_SECRET);
       const response = await container.fetch(new Request(request, { headers }));
       return withSourceLink(response, url.origin);
     } catch (error) {

@@ -4,8 +4,8 @@
 
 | Environment | Cloudflare version | Neon branch | Access |
 | --- | --- | --- | --- |
-| [Staging](https://fakkah-newapi-staging.karim-hesham1852.workers.dev/_preview) | `ddbb649a-efea-40f3-a114-aac4a15b62f4` | `cloudflare-preview` | Preview code; registration closed |
-| [Production](https://fakkah-newapi-production.karim-hesham1852.workers.dev/_preview) | `942ef906-bc1f-4859-a810-fd1f9daba3e9` | `production` | Separate preview code; registration closed |
+| [Staging](https://fakkah-newapi-staging.karim-hesham1852.workers.dev/_preview) | `6874786d-3e06-4c88-9edb-8610cb3fed52` | `cloudflare-preview` | Preview code; registration closed |
+| [Production](https://fakkah-newapi-production.karim-hesham1852.workers.dev/_preview) | `ecad0d73-8bff-47cb-858f-c107657003ee` | `production` | Separate preview code; registration closed |
 
 - Both Workers run the patched New API container. PostgreSQL keeps data when
   a container stops. The old D1 prototype is not the customer gateway.
@@ -29,6 +29,11 @@
 - The local signup test verified that incomplete launch settings block
   registration, complete settings allow it, and existing customer sign-in
   still works. Hosted staging also rejected the premature enable attempt.
+- The private Cloudflare container was recording the internal proxy address.
+  A signed edge-to-container handoff now supplies the validated client IP
+  for rate limits and audit records. A staging login audit verified the change
+  and ignored client-supplied forwarding headers. Review this trust boundary
+  before changing the hostname or putting another Worker in front.
 - In one staging GPT Luna sample, the provider-reported cost was
   0.000031104 USD and the wallet debit was 0.000040 USD (1.286×;
   the 1.30× target falls within the wallet's quota-unit precision here).
@@ -103,23 +108,26 @@ copy is Windows-user-bound and is not itself an off-device recovery method.
   failure notifications for the operator and co-owner, as applicable.
   The first [manual probe](https://github.com/kareemheshaam/fakkah-ai/actions/runs/49686977490)
   succeeded. Check an actual scheduled run separately.
-- Run `node new-api-poc/manual/check-sidrune-budget.mjs .sidrune_models_keys 5 10`
-  on a trusted machine to check all seven keys. The example starts warning
-  below 5 units of provider-reported USD credit or at 10 units of provider
-  actual daily cost. Tune these thresholds to the operating budget. The
-  check uses the lowest remaining credit (the same balance was returned for
-  all seven keys in prelaunch checks), and sums distinct key usage; it
-  does not recharge, block requests, or assume this is a fiat exchange
-  quote. Exit codes: 0 within thresholds, 1 unverified, 2 threshold reached.
-  Schedule from an operator-controlled machine or vault-backed runner if
-  needed; no generation keys were copied into GitHub for monitoring.
+- The same workflow monitors the private Sidrune credit and spend check
+  independently of gateway health. New API calls Sidrune's read-only usage
+  endpoint with its existing channel keys; the monitor gets only a count and
+  alert flags. Alerts fire below 5 units of provider-reported USD credit or
+  at 10 units of provider-reported daily actual cost. The check takes the
+  lowest of the seven reported balances and sums distinct key usage.
+  Unverified observations also alert. This does not recharge, automatically
+  block requests, or establish a fiat exchange quote. Staging and production
+  both returned seven observations with no active alerts.
+  If replacing a channel, update that environment's
+  `SIDRUNE_BUDGET_CHANNEL_IDS` and bump `CONTAINER_REVISION`; rotations
+  on an existing channel do not need a monitor redeploy. The local fallback
+  is `node new-api-poc/manual/check-sidrune-budget.mjs .sidrune_models_keys 5 10`.
 
 ## Before opening customer access
 
 Run `node new-api-poc/manual/check-launch.mjs` with `FAKKAH_MONITOR_TOKEN`
 and `FAKKAH_PREVIEW_CODE` supplied locally from the production secret store
 (do not enter them into chat or commit them). The read-only preview preflight
-checks routing, pricing, registration and legal flags. Its exit status is 2
+checks routing, pricing, provider budget, registration and legal flags. Its exit status is 2
 while payment/support or policies are unconfigured. It only sees whether
 these values exist; manually verify the actual financial instructions,
 MFA, recovery-key custody, and consumer compliance.
