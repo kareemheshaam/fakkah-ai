@@ -31,6 +31,13 @@ uptime or compatibility guarantee.
 
 ## First-customer acceptance
 
+- After the owner checks pass, switch the production Worker to `public`
+  access **without** enabling New API self-registration. This makes the
+  sign-in UI and API reachable without a preview cookie; it does not create
+  accounts or grant model access. Don't share the private preview code with
+  customers. Run `node new-api-poc/manual/check-launch.mjs --invite-only` from
+  a trusted terminal with `FAKKAH_MONITOR_TOKEN` set. If the check fails, revert
+  to `preview` before sending invites.
 - Start with a small invited cohort; keep self-registration disabled. Use the
   normal New API admin flow to create each account. Let the customer set or
   replace the initial sign-in credential securely; don't transmit an API key

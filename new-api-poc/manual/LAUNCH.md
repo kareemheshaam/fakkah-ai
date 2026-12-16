@@ -116,7 +116,9 @@ copy is Windows-user-bound and is not itself an off-device recovery method.
   lowest of the seven reported balances and sums distinct key usage.
   Unverified observations also alert. This does not recharge, automatically
   block requests, or establish a fiat exchange quote. Staging and production
-  both returned seven observations with no active alerts.
+  both returned seven observations. A subsequent check confirmed low credit
+  in production and from a separate local Sidrune check. Review the current
+  provider balance before taking customer funds.
   If replacing a channel, update that environment's
   `SIDRUNE_BUDGET_CHANNEL_IDS` and bump `CONTAINER_REVISION`; rotations
   on an existing channel do not need a monitor redeploy. The local fallback
@@ -127,9 +129,9 @@ copy is Windows-user-bound and is not itself an off-device recovery method.
 Run `node new-api-poc/manual/check-launch.mjs` with `FAKKAH_MONITOR_TOKEN`
 and `FAKKAH_PREVIEW_CODE` supplied locally from the production secret store
 (do not enter them into chat or commit them). The read-only preview preflight
-checks routing, pricing, provider budget, registration and legal flags. Its exit status is 2
-while payment/support or policies are unconfigured. It only sees whether
-these values exist; manually verify the actual financial instructions,
+checks routing, pricing, provider budget, registration and legal flags. It
+exits 2 if payment/support or policies are missing or the provider budget
+has an active warning. It only sees whether settings exist; manually verify the actual financial instructions,
 MFA, recovery-key custody, and consumer compliance.
 
 1. In production, sign in as root from the preview page. Enroll MFA or a
@@ -146,11 +148,12 @@ MFA, recovery-key custody, and consumer compliance.
    and passphrase independently of the workstation. Neon point-in-time
    recovery was six hours at verification. Set up availability,
    provider-credit, and spend alerts.
-5. Start with invited customers. Keep registration closed until payment,
-   support, billing, and model availability are accepted. When ready to go
-   public, change only production `ACCESS_MODE` to `public`, confirm setup
-   remains complete and `/source` is reachable, and separately decide whether
-   to enable registration in New API. The existing workers.dev hostname has
+5. Start with invited customers. After steps 1–4, change production
+   `ACCESS_MODE` to `public` but leave self-registration off. Run the preflight
+   again with `--invite-only` before sending invites. The site is then
+   reachable without a preview code, but customers need their invited
+   account and Fakkah API key. Decide separately whether to enable open
+   registration after the pilot passes. The existing workers.dev hostname has
    HTTPS; if using a custom domain, add its exact HTTPS origin to
    `SESSION_COOKIE_TRUSTED_URL` and verify login again before marketing it.
 
