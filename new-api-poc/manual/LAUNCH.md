@@ -26,11 +26,51 @@
   backup contained Neon-specific table options, so plain local PostgreSQL
   was not a compatible restore target. The test branch was removed.
 
-The 48 count describes catalog sync and pricing, not successful generation for
-every model. Fresh direct Sidrune checks returned 200 for `gemini-3.5-flash`
-and 404 for `claude-sonnet-4-5`, `grok-4.5`, and `kimi-k2.6`. Ask Sidrune
-to resolve persistent errors or exclude those model IDs from the public offer
-before advertising. Do not expect preview/sync to health-check completions.
+The 48 count describes catalog sync and pricing. A separate direct Sidrune
+Chat Completions sweep on December 16 returned at least one usable completion
+for 38 of 48 unique model IDs: GPT 9/11, Claude 10/11, DeepSeek 3/3, GLM 3/4,
+Kimi 3/5, Gemini 9/9, and Grok 1/5. It used a short test prompt, not customer
+data. This is a point-in-time upstream check, not a gateway-wide or uptime
+guarantee. Do not advertise the following as tested-working until a retest
+passes:
+
+| Family | Did not pass this sweep |
+| --- | --- |
+| GPT | `gpt-6-sol`, `gpt-6.1-terra` (404) |
+| Claude | `claude-sonnet-4-5` (404) |
+| GLM | `glm-5.2` (400) |
+| Kimi | `kimi-k2.6`, `kimi-k3` (404) |
+| Grok | `grok-4.5`, `grok-build`, `grok-composer-2.5-fast` (404); `grok-4.6` (timeout) |
+
+All catalog entries remain available in the private preview. Preview/sync
+does not health-check generation and should not be treated as publish approval.
+
+## Scheduled backups
+
+The default-branch [backup workflow](../../.github/workflows/neon-backup.yml)
+is scheduled twice daily (02:27 and 14:27 UTC) and can be run manually in
+GitHub Actions. It uses a dedicated read-only Neon account, streams the dump
+through GnuPG using only a public key, and uploads the encrypted file plus a
+SHA-256 checksum as a private artifact for 14 days. GitHub may delay scheduled
+runs. Review failed or missed backups before holding customer balances.
+
+Download a backup artifact from a successful run. Verify the included
+checksum against the encrypted file before decryption. Import the
+passphrase-protected recovery key into a trusted local GnuPG keyring. For a
+restore, use PostgreSQL 18 tools and a distinct, empty Neon database (never
+the production DSN). With Bash and the restore DSN already in the
+`FAKKAH_RESTORE_DSN` environment variable:
+
+```bash
+set -o pipefail
+sha256sum --check fakkah-neon-YYYYMMDDTHHMMSSZ.dump.gpg.sha256
+gpg --decrypt fakkah-neon-YYYYMMDDTHHMMSSZ.dump.gpg |
+  pg_restore --no-owner --no-acl --single-transaction --dbname="$FAKKAH_RESTORE_DSN"
+```
+
+Keep the recovery-key export and its passphrase separately in a secure
+off-device location; do not store them in GitHub. The current passphrase
+copy is Windows-user-bound and is not itself an off-device recovery method.
 
 ## Before opening customer access
 
@@ -44,10 +84,10 @@ before advertising. Do not expect preview/sync to health-check completions.
    completion checks. Review the terms and privacy notice, including that
    prompts are forwarded to the provider. The app does not collect payment
    online. Do not advertise guaranteed uptime or model availability.
-4. Set up recurring, encrypted backups in a private off-device destination
-   and verify key recovery independently of the workstation. The one-time
-   backup and Neon point-in-time recovery (six hours at verification) do
-   not replace this. Set up availability, provider-credit, and spend alerts.
+4. Confirm a recent successful scheduled backup and secure the recovery key
+   and passphrase independently of the workstation. Neon point-in-time
+   recovery was six hours at verification. Set up availability,
+   provider-credit, and spend alerts.
 5. Start with invited customers. Keep registration closed until payment,
    support, billing, and model availability are accepted. When ready to go
    public, change only production `ACCESS_MODE` to `public`, confirm setup

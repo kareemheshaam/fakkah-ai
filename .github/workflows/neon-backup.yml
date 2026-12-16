@@ -1,0 +1,64 @@
+name: Encrypted Neon backup
+
+on:
+  schedule:
+    - cron: '27 2,14 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: neon-production-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: neon-production-backup
+    env:
+      PG_IMAGE: postgres:18.2-alpine@sha256:035b9ab53cfa147d7202b61f5f7782b939ae815b7d6bc81c96b7b42ff1fca950
+    steps:
+      - name: Dump and encrypt production
+        shell: bash
+        env:
+          DATABASE_URL: ${{ secrets.FAKKAH_NEON_BACKUP_DSN }}
+          RECIPIENT_PUBLIC_KEY: ${{ vars.FAKKAH_BACKUP_GPG_PUBLIC_KEY }}
+          RECIPIENT_FINGERPRINT: ${{ vars.FAKKAH_BACKUP_GPG_FINGERPRINT }}
+        run: |
+          set -Eeuo pipefail
+          umask 077
+          : "${DATABASE_URL:?Missing backup database credential}"
+          : "${RECIPIENT_PUBLIC_KEY:?Missing backup public key}"
+          [[ "$RECIPIENT_FINGERPRINT" =~ ^[0-9A-F]{40}$ ]]
+
+          export GNUPGHOME
+          GNUPGHOME="$(mktemp -d "$RUNNER_TEMP/gnupg.XXXXXXXX")"
+          trap 'rm -rf -- "$GNUPGHOME"' EXIT
+          printf '%s\n' "$RECIPIENT_PUBLIC_KEY" | gpg --batch --quiet --import
+          gpg --batch --list-keys "$RECIPIENT_FINGERPRINT" >/dev/null
+
+          mkdir -p "$RUNNER_TEMP/fakkah-backup"
+          cd "$RUNNER_TEMP/fakkah-backup"
+          file="fakkah-neon-$(date -u +'%Y%m%dT%H%M%SZ').dump.gpg"
+          docker pull "$PG_IMAGE" --quiet >/dev/null
+          if ! docker run --rm -e DATABASE_URL -e PGCONNECT_TIMEOUT=20 "$PG_IMAGE" \
+             sh -ec 'exec pg_dump --format=custom --no-owner --no-acl "$DATABASE_URL"' \
+             2>"$GNUPGHOME/pg_dump.stderr" |
+             gpg --batch --quiet --trust-model always --recipient "$RECIPIENT_FINGERPRINT" \
+                 --encrypt --output "$file"; then
+            echo "::error::Production database dump or encryption failed. No artifact uploaded."
+            exit 1
+          fi
+          test -s "$file"
+          sha256sum "$file" > "$file.sha256"
+
+      - name: Upload encrypted backup
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: fakkah-neon-production-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/fakkah-backup/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 14
