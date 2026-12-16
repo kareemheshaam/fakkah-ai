@@ -5728,7 +5728,7 @@ index 9d719e2..e0d9e8f 100644
    :root {
      /* Mobile browser toolbars change dvh; 50% positioning and vh still use
 diff --git a/web/src/features/pricing/index.tsx b/web/src/features/pricing/index.tsx
-index fe3b3fbf6cfb3577f52a93a3489c32a0179655dd..b79661d681f80c9f0e6fa3c4f66ca7eb9e44241c 100644
+index fe3b3fbf6cfb3577f52a93a3489c32a0179655dd..961a8d27f8bf94076e1203c3e924359facc6fcc0 100644
 --- a/web/src/features/pricing/index.tsx
 +++ b/web/src/features/pricing/index.tsx
 @@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next'
@@ -5749,7 +5749,7 @@ index fe3b3fbf6cfb3577f52a93a3489c32a0179655dd..b79661d681f80c9f0e6fa3c4f66ca7eb
 +]
 +const modelsToRetest = [
 +  'gpt-6-sol', 'gpt-6.1-terra', 'claude-sonnet-4-5', 'glm-5.2', 'kimi-k2.6',
-+  'kimi-k3', 'grok-4.5', 'grok-4.6', 'grok-build', 'grok-composer-2.5-fast',
++  'kimi-k3', 'grok-4.5', 'grok-build', 'grok-composer-2.5-fast',
 +]
 +
  export function Pricing() {
@@ -5782,8 +5782,8 @@ index fe3b3fbf6cfb3577f52a93a3489c32a0179655dd..b79661d681f80c9f0e6fa3c4f66ca7eb
 +              </summary>
 +              <p className='text-muted-foreground mt-2'>
 +                {ar
-+                  ? 'وجود سعر للموديل لا يضمن إنه متاح الآن. الموديلات التالية ردّت في اختبار Chat Completions عبر Fakkah؛ ده مش ضمان للتوافر المستمر.'
-+                  : 'A listed price does not guarantee availability. These models returned a Chat Completions response through Fakkah in a point-in-time check.'}
++                  ? '39 من 48 موديل ردّوا واتسجّل استهلاكهم في اختبار Chat Completions عبر Fakkah، ومنهم الأمثلة دي. النتيجة مش ضمان للتوافر الحالي.'
++                  : '39 of 48 models returned a response with recorded usage through Fakkah Chat Completions, including these examples. This is not a guarantee of current availability.'}
 +              </p>
 +              <p className='mt-2 flex flex-wrap gap-2'>
 +                {testedModels.filter((name) => models?.some((model) => model.model_name === name)).map((name) => (
@@ -5792,8 +5792,8 @@ index fe3b3fbf6cfb3577f52a93a3489c32a0179655dd..b79661d681f80c9f0e6fa3c4f66ca7eb
 +              </p>
 +              <p className='text-muted-foreground mt-3'>
 +                {ar
-+                  ? 'الموديلات التالية لم تكمل اختبار المزود وقت الفحص وتحتاج إعادة اختبار. باقي الموديلات لم تُختبر من خلال Fakkah في الجولة دي.'
-+                  : 'These models did not complete the provider check and need retesting. Other models were not verified through Fakkah in this round.'}
++                  ? 'الموديلات التالية لم تكمل الاختبار وتحتاج إعادة اختبار. هتفضل مدرجة في الكتالوج، لكن لا تعتمد عليها قبل ما تجربها.'
++                  : 'These models did not pass and need retesting. They remain listed in the catalog, but test them before relying on them.'}
 +              </p>
 +              <p className='mt-2 flex flex-wrap gap-2'>
 +                {modelsToRetest.filter((name) => models?.some((model) => model.model_name === name)).map((name) => (

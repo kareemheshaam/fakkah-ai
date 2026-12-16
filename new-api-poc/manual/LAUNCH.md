@@ -4,8 +4,8 @@
 
 | Environment | Cloudflare version | Neon branch | Access |
 | --- | --- | --- | --- |
-| [Staging](https://fakkah-newapi-staging.karim-hesham1852.workers.dev/_preview) | `5ced8369-abbd-4bf8-b713-1c4ca9a8a87b` | `cloudflare-preview` | Preview code; registration closed |
-| [Production](https://fakkah-newapi-production.karim-hesham1852.workers.dev/_preview) | `29b3dedc-132e-4b4c-a7e4-fb5722a8d413` | `production` | Separate preview code; registration closed |
+| [Staging](https://fakkah-newapi-staging.karim-hesham1852.workers.dev/_preview) | `900fabb5-202e-4380-8fe2-5755b96dc564` | `cloudflare-preview` | Preview code; registration closed |
+| [Production](https://fakkah-newapi-production.karim-hesham1852.workers.dev/_preview) | `562c62b2-5516-400a-8ac5-63c7f532edef` | `production` | Separate preview code; registration closed |
 
 - Both Workers run the patched New API container. PostgreSQL keeps data when
   a container stops. The old D1 prototype is not the customer gateway.
@@ -22,6 +22,14 @@
   on one real completion from each of the seven model families, plus replay
   protection and key rotation. The disposable buyer was deleted and payment
   settings restored.
+- Hosted partial settlement of an $8 receipt against a $10 order credited
+  exactly $8, stayed at $8 on replay, and rejected another settlement.
+  A zero-balance request got 403, and creating a top-up with missing
+  payment settings got 503. The disposable buyer was removed.
+- In one staging GPT Luna sample, the provider-reported cost was
+  0.000031104 USD and the wallet debit was 0.000040 USD (1.286×;
+  the 1.30× target falls within the wallet's quota-unit precision here).
+  This is not an all-model margin audit.
 - Source access works under `/source`; on staging, the hosted ZIP matched
   the local SHA-256. The GitHub repository remains private.
 - An encrypted production backup was restored to an empty, disposable Neon
@@ -30,13 +38,13 @@
   backup contained Neon-specific table options, so plain local PostgreSQL
   was not a compatible restore target. The test branch was removed.
 
-The 48 count describes catalog sync and pricing. A separate direct Sidrune
-Chat Completions sweep on December 16 returned at least one usable completion
-for 38 of 48 unique model IDs: GPT 9/11, Claude 10/11, DeepSeek 3/3, GLM 3/4,
-Kimi 3/5, Gemini 9/9, and Grok 1/5. It used a short test prompt, not customer
-data. This is a point-in-time upstream check, not a gateway-wide or uptime
-guarantee. Do not advertise the following as tested-working until a retest
-passes:
+The 48 count describes catalog sync and pricing. A December 16 staging
+Chat Completions sweep and targeted retests verified a response and recorded
+usage/debit for **39 of 48** model IDs: GPT 9/11, Claude 10/11, DeepSeek 3/3,
+GLM 3/4, Kimi 3/5, Gemini 9/9, and Grok 2/5. The original direct Sidrune
+sweep verified 38, then `grok-4.6` passed its retest. Only synthetic prompts
+were used. This is not an uptime guarantee. Do not advertise the following
+as tested-working until a retest passes:
 
 | Family | Did not pass this sweep |
 | --- | --- |
@@ -44,7 +52,7 @@ passes:
 | Claude | `claude-sonnet-4-5` (404) |
 | GLM | `glm-5.2` (400) |
 | Kimi | `kimi-k2.6`, `kimi-k3` (404) |
-| Grok | `grok-4.5`, `grok-build`, `grok-composer-2.5-fast` (404); `grok-4.6` (timeout) |
+| Grok | `grok-4.5`, `grok-build`, `grok-composer-2.5-fast` (404) |
 
 All catalog entries remain available in the private preview. Preview/sync
 does not health-check generation and should not be treated as publish approval.
@@ -90,6 +98,8 @@ copy is Windows-user-bound and is not itself an off-device recovery method.
   credential. `/_health` returns a small readiness and pricing summary;
   it is not a provider-generation or payment test. Configure GitHub Actions
   failure notifications for the operator and co-owner, as applicable.
+  The first [manual probe](https://github.com/kareemheshaam/fakkah-ai/actions/runs/49686977490)
+  succeeded. Check an actual scheduled run separately.
 - Run `node new-api-poc/manual/check-sidrune-budget.mjs .sidrune_models_keys 5 10`
   on a trusted machine to check all seven keys. The example starts warning
   below 5 units of provider-reported USD credit or at 10 units of provider
@@ -102,6 +112,13 @@ copy is Windows-user-bound and is not itself an off-device recovery method.
   needed; no generation keys were copied into GitHub for monitoring.
 
 ## Before opening customer access
+
+Run `node new-api-poc/manual/check-launch.mjs` with `FAKKAH_MONITOR_TOKEN`
+and `FAKKAH_PREVIEW_CODE` supplied locally from the production secret store
+(do not enter them into chat or commit them). The read-only preview preflight
+checks routing, pricing, registration and legal flags. Its exit status is 2
+while policies are unconfigured. It does not verify financial instructions,
+MFA, recovery-key custody, or consumer compliance.
 
 1. In production, sign in as root from the preview page. Enroll MFA or a
    passkey; retain recovery credentials securely. Never reuse staging secrets.
@@ -128,3 +145,9 @@ copy is Windows-user-bound and is not itself an off-device recovery method.
 If something goes wrong after opening, set production `ACCESS_MODE` back to
 `preview` and disable registration. Preserve the production database and
 review the failure before changing or rolling back the schema.
+
+For container image changes, bump `CONTAINER_REVISION` in the target
+Wrangler config. This uses a fresh named Durable Object so requests don't
+keep reaching an already-running previous image. Do not change the Neon
+branch or secrets as part of an image rollout. Verify a release-specific
+UI feature as well as health in staging before promoting the image.

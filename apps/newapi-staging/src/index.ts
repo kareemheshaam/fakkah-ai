@@ -12,6 +12,7 @@ interface Env {
   CRYPTO_SECRET: string;
   SESSION_COOKIE_TRUSTED_URL: string;
   NODE_NAME: string;
+  CONTAINER_REVISION: string;
 }
 
 const previewCookie = "fakkah_newapi_preview";
@@ -25,12 +26,19 @@ const containerStartupTimeoutMs = 180 * 1000;
 const containerProbeTimeoutMs = 2 * 1000;
 const noStore = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
+function newApiContainer(env: Env) {
+  // A named DO can still be running the previous image after a Worker deploy.
+  // Bump this value for each container release so requests use the new image.
+  if (!/^[a-z0-9-]{1,64}$/.test(env.CONTAINER_REVISION)) throw new Error("invalid_container_revision");
+  return env.NEW_API_CONTAINER_DURABLE.getByName(`fakkah-newapi-${env.CONTAINER_REVISION}`);
+}
+
 type AppStatus = { success?: boolean; data?: { setup?: boolean; fakkah_manual_mode?: boolean; register_enabled?: boolean; user_agreement_enabled?: boolean; privacy_policy_enabled?: boolean } };
 type CatalogStatus = { success?: boolean; data?: { model_name?: string; billing_mode?: string; billing_expr?: string }[] };
 
 async function healthCheck(env: Env): Promise<Response> {
   try {
-    const container = env.NEW_API_CONTAINER_DURABLE.getByName("fakkah-newapi");
+    const container = newApiContainer(env);
     const origin = new URL(env.SESSION_COOKIE_TRUSTED_URL).origin;
     const get = async <T>(path: string): Promise<T> => {
       const response = await container.fetch(new Request(new URL(path, origin), {
@@ -305,7 +313,7 @@ export default {
     }
 
     try {
-      const container = env.NEW_API_CONTAINER_DURABLE.getByName("fakkah-newapi");
+      const container = newApiContainer(env);
       const headers = new Headers(request.headers);
       const cookies = (headers.get("Cookie") ?? "").split(";")
         .map((item) => item.trim())

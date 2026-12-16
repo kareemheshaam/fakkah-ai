@@ -9,7 +9,8 @@
   "vars": {
     "ACCESS_MODE": "preview",
     "SESSION_COOKIE_TRUSTED_URL": "https://fakkah-newapi-staging.karim-hesham1852.workers.dev",
-    "NODE_NAME": "fakkah-newapi-staging"
+    "NODE_NAME": "fakkah-newapi-staging",
+    "CONTAINER_REVISION": "2026-12-16-catalog"
   },
   "assets": {
     "directory": "./.local/source-release",
