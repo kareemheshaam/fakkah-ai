@@ -1,0 +1,45 @@
+name: Production health
+
+on:
+  schedule:
+    - cron: '43 */2 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: production-health
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: production-health
+    steps:
+      - name: Check initialized gateway and priced catalog
+        shell: bash
+        env:
+          MONITOR_TOKEN: ${{ secrets.FAKKAH_MONITOR_TOKEN }}
+        run: |
+          set -Eeuo pipefail
+          : "${MONITOR_TOKEN:?Missing health check credential}"
+          [[ "$MONITOR_TOKEN" =~ ^[0-9a-f]{64}$ ]]
+          origin=https://fakkah-newapi-production.karim-hesham1852.workers.dev
+          file="$(mktemp)"
+          trap 'rm -f "$file"' EXIT
+          # Allow time for an idle container to start, then confirm a failure once.
+          for attempt in 1 2; do
+            if code="$(printf 'Authorization: Bearer %s\n' "$MONITOR_TOKEN" |
+               curl --silent --show-error --max-time 210 --header @- \
+                  --output "$file" --write-out '%{http_code}' "$origin/_health")" &&
+               [[ "$code" == 200 ]] &&
+               jq -e '.ready == true and .models > 0 and .models == .priced' "$file" >/dev/null; then
+              jq -c '{ready,models,priced,registration_open,legal_configured}' "$file"
+              exit 0
+            fi
+            if [[ "$attempt" == 1 ]]; then sleep 15; fi
+          done
+          echo "::error::Production health probe did not confirm a ready gateway and priced catalog."
+          exit 1

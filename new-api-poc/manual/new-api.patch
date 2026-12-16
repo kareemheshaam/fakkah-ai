@@ -5727,3 +5727,82 @@ index 9d719e2..e0d9e8f 100644
  @layer base {
    :root {
      /* Mobile browser toolbars change dvh; 50% positioning and vh still use
+diff --git a/web/src/features/pricing/index.tsx b/web/src/features/pricing/index.tsx
+index fe3b3fbf6cfb3577f52a93a3489c32a0179655dd..b79661d681f80c9f0e6fa3c4f66ca7eb9e44241c 100644
+--- a/web/src/features/pricing/index.tsx
++++ b/web/src/features/pricing/index.tsx
+@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next'
+ 
+ import { PublicLayout } from '@/components/layout'
+ import { PageTransition } from '@/components/page-transition'
++import { useStatus } from '@/hooks/use-status'
+ 
+ import {
+   LoadingSkeleton,
+@@ -36,8 +37,19 @@ import { EXCLUDED_GROUPS, VIEW_MODES } from './constants'
+ import { useFilters } from './hooks/use-filters'
+ import { usePricingData } from './hooks/use-pricing-data'
+ 
++const testedModels = [
++  'gpt-5.6-luna', 'claude-haiku-4-5', 'deepseek-v4-1-flash', 'glm-5.3',
++  'kimi-k2.7-code', 'gemini-3.5-flash', 'grok-4.7',
++]
++const modelsToRetest = [
++  'gpt-6-sol', 'gpt-6.1-terra', 'claude-sonnet-4-5', 'glm-5.2', 'kimi-k2.6',
++  'kimi-k3', 'grok-4.5', 'grok-4.6', 'grok-build', 'grok-composer-2.5-fast',
++]
++
+ export function Pricing() {
+-  const { t } = useTranslation()
++  const { t, i18n } = useTranslation()
++  const manualMode = useStatus().status?.fakkah_manual_mode
++  const ar = (i18n.resolvedLanguage ?? i18n.language).startsWith('ar')
+   const [selectedModelName, setSelectedModelName] = useState<string | null>(
+     null
+   )
+@@ -183,7 +195,9 @@ export function Pricing() {
+               {t('Model Square')}
+             </h1>
+             <p className='text-muted-foreground/80 mt-3 text-sm sm:mt-4 sm:text-base'>
+-              {t('This site currently has {{count}} models enabled', {
++              {manualMode
++                ? (ar ? `عدد الموديلات المدرجة: ${models?.length ?? 0}` : `Listed models: ${models?.length ?? 0}`)
++                : t('This site currently has {{count}} models enabled', {
+                 count: models?.length || 0,
+               })}
+             </p>
+@@ -203,6 +217,34 @@ export function Pricing() {
+             />
+           </header>
+ 
++          {manualMode && (
++            <details className='border-border/60 bg-muted/25 mx-auto mb-6 max-w-3xl rounded-xl border px-4 py-3 text-sm'>
++              <summary className='cursor-pointer font-medium'>
++                {ar ? 'نتائج فحص الموديلات — 16 ديسمبر 2026' : 'Model check results — December 16, 2026'}
++              </summary>
++              <p className='text-muted-foreground mt-2'>
++                {ar
++                  ? 'وجود سعر للموديل لا يضمن إنه متاح الآن. الموديلات التالية ردّت في اختبار Chat Completions عبر Fakkah؛ ده مش ضمان للتوافر المستمر.'
++                  : 'A listed price does not guarantee availability. These models returned a Chat Completions response through Fakkah in a point-in-time check.'}
++              </p>
++              <p className='mt-2 flex flex-wrap gap-2'>
++                {testedModels.filter((name) => models?.some((model) => model.model_name === name)).map((name) => (
++                  <code className='bg-background rounded-md px-2 py-0.5' dir='ltr' key={name}>{name}</code>
++                ))}
++              </p>
++              <p className='text-muted-foreground mt-3'>
++                {ar
++                  ? 'الموديلات التالية لم تكمل اختبار المزود وقت الفحص وتحتاج إعادة اختبار. باقي الموديلات لم تُختبر من خلال Fakkah في الجولة دي.'
++                  : 'These models did not complete the provider check and need retesting. Other models were not verified through Fakkah in this round.'}
++              </p>
++              <p className='mt-2 flex flex-wrap gap-2'>
++                {modelsToRetest.filter((name) => models?.some((model) => model.model_name === name)).map((name) => (
++                  <code className='bg-background rounded-md px-2 py-0.5' dir='ltr' key={name}>{name}</code>
++                ))}
++              </p>
++            </details>
++          )}
++
+           <div className='grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]'>
+             <PricingSidebar
+               quotaTypeFilter={quotaTypeFilter}

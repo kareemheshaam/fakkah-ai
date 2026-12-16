@@ -5,6 +5,7 @@ interface Env {
   NEW_API_CONTAINER_DURABLE: DurableObjectNamespace<NewApiContainerDurable>;
   SOURCE_ASSETS: Fetcher;
   PREVIEW_TOKEN?: string;
+  HEALTHCHECK_TOKEN?: string;
   ACCESS_MODE: "preview" | "public";
   SQL_DSN: string;
   SESSION_SECRET: string;
@@ -17,11 +18,50 @@ const previewCookie = "fakkah_newapi_preview";
 const previewPath = "/_preview";
 const sourcePath = "/source";
 const sourceArchivePath = "/source.zip";
+const healthPath = "/_health";
 const containerPort = 3000;
 const containerIdleTimeoutMs = 5 * 60 * 1000;
 const containerStartupTimeoutMs = 180 * 1000;
 const containerProbeTimeoutMs = 2 * 1000;
 const noStore = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
+
+type AppStatus = { success?: boolean; data?: { setup?: boolean; fakkah_manual_mode?: boolean; register_enabled?: boolean; user_agreement_enabled?: boolean; privacy_policy_enabled?: boolean } };
+type CatalogStatus = { success?: boolean; data?: { model_name?: string; billing_mode?: string; billing_expr?: string }[] };
+
+async function healthCheck(env: Env): Promise<Response> {
+  try {
+    const container = env.NEW_API_CONTAINER_DURABLE.getByName("fakkah-newapi");
+    const origin = new URL(env.SESSION_COOKIE_TRUSTED_URL).origin;
+    const get = async <T>(path: string): Promise<T> => {
+      const response = await container.fetch(new Request(new URL(path, origin), {
+        headers: { Accept: "application/json", "Accept-Language": "en" },
+        signal: AbortSignal.timeout(containerStartupTimeoutMs + 10_000),
+      }));
+      if (!response.ok || !response.headers.get("Content-Type")?.includes("application/json")) {
+        await response.body?.cancel();
+        throw new Error("healthcheck_upstream");
+      }
+      return (await response.json()) as T;
+    };
+    const status = await get<AppStatus>("/api/status");
+    const catalog = await get<CatalogStatus>("/api/pricing");
+    const rows = Array.isArray(catalog.data) ? catalog.data : [];
+    const priced = rows.filter((row) => row.model_name && row.billing_mode === "tiered_expr" && row.billing_expr).length;
+    const ready = status.success === true && status.data?.setup === true && status.data?.fakkah_manual_mode === true &&
+      (env.ACCESS_MODE !== "preview" || status.data?.register_enabled === false) &&
+      catalog.success === true && rows.length > 0 && priced === rows.length;
+    return Response.json({
+      ready,
+      models: rows.length,
+      priced,
+      registration_open: status.data?.register_enabled === true,
+      legal_configured: status.data?.user_agreement_enabled === true && status.data?.privacy_policy_enabled === true,
+    }, { status: ready ? 200 : 503, headers: noStore });
+  } catch {
+    console.error("Fakkah health check could not reach New API");
+    return Response.json({ ready: false }, { status: 503, headers: noStore });
+  }
+}
 
 function cookieValue(request: Request, name: string): string | undefined {
   const prefix = `${name}=`;
@@ -213,6 +253,14 @@ export default {
     const cookie = cookieValue(request, previewCookie);
     const hasPreviewCookie =
       previewEnabled && cookie !== undefined && secureEqual(cookie, previewToken);
+
+    if (url.pathname === healthPath) {
+      const token = env.HEALTHCHECK_TOKEN;
+      if (request.method !== "GET" || !token || !secureEqual(request.headers.get("Authorization") ?? "", `Bearer ${token}`)) {
+        return new Response("Not found", { status: 404, headers: noStore });
+      }
+      return healthCheck(env);
+    }
 
     if (url.pathname === previewPath) {
       if (!previewEnabled) return new Response("Not found", { status: 404, headers: noStore });
