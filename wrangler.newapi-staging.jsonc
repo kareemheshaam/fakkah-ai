@@ -3,27 +3,52 @@
   "name": "fakkah-newapi-staging",
   "main": "apps/newapi-staging/src/index.ts",
   "compatibility_date": "2026-12-15",
-  "compatibility_flags": ["nodejs_compat"],
+  "compatibility_flags": ["nodejs_compat", "enable_abortsignal_rpc"],
   "workers_dev": true,
+  "preview_urls": false,
+  "vars": {
+    "ACCESS_MODE": "preview",
+    "SESSION_COOKIE_TRUSTED_URL": "https://fakkah-newapi-staging.karim-hesham1852.workers.dev",
+    "NODE_NAME": "fakkah-newapi-staging"
+  },
+  "assets": {
+    "directory": "./.local/source-release",
+    "binding": "SOURCE_ASSETS",
+    "run_worker_first": true
+  },
   "containers": [
     {
       "name": "fakkah-newapi",
       "class_name": "NewApiContainer",
-      "image": "./new-api-poc/.local/manual-source/Dockerfile",
+      "image": "./new-api-poc/manual/Dockerfile",
       "image_build_context": "./new-api-poc/.local/manual-source",
       "instance_type": "basic",
       "max_instances": 1,
-      "observability": { "enabled": false }
+      "observability": { "enabled": true }
+    },
+    {
+      "name": "fakkah-newapi-staging-durable",
+      "class_name": "NewApiContainerDurable",
+      "scheduling_policy": "durable_object",
+      "images": {
+        "newapi": {
+          "dockerfile": "./new-api-poc/manual/Dockerfile",
+          "build_context": "./new-api-poc/.local/manual-source"
+        }
+      },
+      "observability": { "enabled": true }
     }
   ],
   "durable_objects": {
     "bindings": [
-      { "name": "NEW_API_CONTAINER", "class_name": "NewApiContainer" }
+      { "name": "NEW_API_CONTAINER", "class_name": "NewApiContainer" },
+      { "name": "NEW_API_CONTAINER_DURABLE", "class_name": "NewApiContainerDurable" }
     ]
   },
   "migrations": [
-    { "tag": "v1", "new_sqlite_classes": ["NewApiContainer"] }
+    { "tag": "v1", "new_sqlite_classes": ["NewApiContainer"] },
+    { "tag": "v2", "new_sqlite_classes": ["NewApiContainerDurable"] }
   ],
-  "observability": { "enabled": false },
+  "observability": { "enabled": true, "head_sampling_rate": 0.1 },
   "upload_source_maps": false
 }

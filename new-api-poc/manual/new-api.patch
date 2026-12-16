@@ -268,10 +268,10 @@ index 0000000..d5d96e5
 +}
 diff --git a/controller/fakkah_sidrune.go b/controller/fakkah_sidrune.go
 new file mode 100644
-index 0000000..6d957cc
+index 0000000..8147418
 --- /dev/null
 +++ b/controller/fakkah_sidrune.go
-@@ -0,0 +1,472 @@
+@@ -0,0 +1,516 @@
 +// Fakkah AI modification, 2026. Distributed under the upstream AGPL-3.0 terms.
 +package controller
 +
@@ -291,7 +291,9 @@ index 0000000..6d957cc
 +	"strings"
 +	"time"
 +
++	"github.com/QuantumNous/new-api/common"
 +	"github.com/QuantumNous/new-api/constant"
++	"github.com/QuantumNous/new-api/logger"
 +	"github.com/QuantumNous/new-api/model"
 +	"github.com/QuantumNous/new-api/setting/billing_setting"
 +	"github.com/gin-gonic/gin"
@@ -299,10 +301,12 @@ index 0000000..6d957cc
 +)
 +
 +const (
-+	sidruneCatalogURL      = "https://cn.sidrune.ai"
-+	fakkahMarkupPercent    = 30
-+	fakkahMarkupMultiplier = 1.30
-+	maxSidruneCatalogBytes = 2 << 20
++	sidruneCatalogURL       = "https://cn.sidrune.ai"
++	fakkahMarkupPercent     = 30
++	fakkahMarkupMultiplier  = 1.30
++	maxSidruneCatalogBytes  = 2 << 20
++	fakkahBillingExprOption = "billing_setting." + billing_setting.BillingExprField
++	fakkahBillingModeOption = "billing_setting." + billing_setting.BillingModeField
 +)
 +
 +var sidruneFamilyGroups = []struct {
@@ -419,41 +423,72 @@ index 0000000..6d957cc
 +		return
 +	}
 +
-+	expressions := billing_setting.GetBillingExprCopy()
-+	modes := billing_setting.GetBillingModeCopy()
++	expressionByModel := make(map[string]string, len(catalog.Models))
++	modelNames := make([]string, 0, len(catalog.Models))
 +	for _, entry := range catalog.Models {
-+		expressions[entry.ID] = entry.Expression
-+		modes[entry.ID] = billing_setting.BillingModeTieredExpr
++		expressionByModel[entry.ID] = entry.Expression
++		modelNames = append(modelNames, entry.ID)
 +	}
-+	expressionJSON, err := json.Marshal(expressions)
++	snapshot, err := model.GetModelPricingSnapshot(modelNames)
 +	if err != nil {
-+		fakkahReply(c, nil, err)
++		fakkahSidruneSyncFailure(c, "SIDRUNE_SYNC_PRICING_READ_FAILED")
 +		return
 +	}
-+	modeJSON, err := json.Marshal(modes)
-+	if err != nil {
-+		fakkahReply(c, nil, err)
++	if len(snapshot.Entries) != len(catalog.Models) {
++		fakkahSidruneSyncFailure(c, "SIDRUNE_SYNC_PRICING_SNAPSHOT_MISMATCH")
 +		return
 +	}
-+	if err := model.UpdateModelPricingOptions(map[string]string{
-+		billing_setting.BillingExprField: string(expressionJSON),
-+		billing_setting.BillingModeField: string(modeJSON),
-+	}); err != nil {
-+		fakkahReply(c, nil, err)
-+		return
++	changes := make([]model.ModelPricingChange, 0, len(snapshot.Entries))
++	for _, entry := range snapshot.Entries {
++		expression, found := expressionByModel[entry.ModelName]
++		if !found {
++			fakkahSidruneSyncFailure(c, "SIDRUNE_SYNC_MODEL_NAME_MISMATCH")
++			return
++		}
++		configuredExpression, hasExpression := entry.Configured[fakkahBillingExprOption].(string)
++		configuredMode, hasMode := entry.Configured[fakkahBillingModeOption].(string)
++		if hasExpression && hasMode && configuredExpression == expression && configuredMode == billing_setting.BillingModeTieredExpr {
++			continue
++		}
++		pricing := make(model.PricingValues, len(entry.Configured)+2)
++		for key, value := range entry.Configured {
++			pricing[key] = value
++		}
++		pricing[fakkahBillingExprOption] = expression
++		pricing[fakkahBillingModeOption] = billing_setting.BillingModeTieredExpr
++		changes = append(changes, model.ModelPricingChange{
++			ModelName:       entry.ModelName,
++			ExpectedVersion: entry.Version,
++			Pricing:         pricing,
++		})
++	}
++	if len(changes) > 0 {
++		if err := model.UpdateModelPricing(changes); err != nil {
++			if errors.Is(err, model.ErrModelPricingConflict) {
++				c.JSON(http.StatusConflict, gin.H{"success": false, "message": "Model pricing changed during sync. Preview the catalog again."})
++				return
++			}
++			fakkahSidruneSyncFailure(c, "SIDRUNE_SYNC_PRICING_WRITE_FAILED")
++			return
++		}
 +	}
 +
 +	for _, group := range catalog.Groups {
 +		channel := channels[group.Family]
 +		if channel == nil {
-+			fakkahSidruneReply(c, nil, errFakkahSidruneChannel)
++			fakkahSidruneSyncFailure(c, "SIDRUNE_SYNC_CHANNEL_MISSING")
 +			return
 +		}
-+		channel.Models = strings.Join(group.Models, ",")
++		targetModels := strings.Join(group.Models, ",")
++		mappingIsEmpty := channel.ModelMapping == nil || *channel.ModelMapping == ""
++		if channel.Models == targetModels && mappingIsEmpty {
++			continue
++		}
++		channel.Models = targetModels
 +		emptyMapping := ""
 +		channel.ModelMapping = &emptyMapping
 +		if err := channel.Update(); err != nil {
-+			fakkahReply(c, nil, err)
++			fakkahSidruneSyncFailure(c, "SIDRUNE_SYNC_CHANNEL_UPDATE_FAILED")
 +			return
 +		}
 +	}
@@ -470,6 +505,15 @@ index 0000000..6d957cc
 +		"markup_percent": catalog.MarkupPercent,
 +		"unpriced_count": catalog.UnpricedCount,
 +	}, nil)
++}
++
++func fakkahSidruneSyncFailure(c *gin.Context, code string) {
++	logger.LogError(c.Request.Context(), common.LogText("Sidrune catalog sync failed: code=%s", code))
++	c.JSON(http.StatusInternalServerError, gin.H{
++		"success": false,
++		"code":    code,
++		"message": "Sidrune sync could not complete. Review the code and retry.",
++	})
 +}
 +
 +func fakkahSidruneReply(c *gin.Context, data any, err error) {
@@ -595,7 +639,7 @@ index 0000000..6d957cc
 +		}
 +		enabledIDs := make(map[string]bool, len(enabled.Data))
 +		for _, item := range enabled.Data {
-+			if sidruneModelIDPattern.MatchString(item.ID) {
++			if sidruneModelIDPattern.MatchString(item.ID) && !strings.Contains(strings.ToLower(item.ID), "image") && !strings.Contains(strings.ToLower(item.ID), "video") {
 +				enabledIDs[item.ID] = true
 +			}
 +		}
@@ -1403,7 +1447,7 @@ index 15e7961..c88bdad 100644
      "@hookform/resolvers": "^5.9.1",
      "@hugeicons/core-free-icons": "^4.3.0",
 diff --git a/web/src/components/layout/components/footer.tsx b/web/src/components/layout/components/footer.tsx
-index 438fc6c..cf3039e 100644
+index 438fc6c..bc90d69 100644
 --- a/web/src/components/layout/components/footer.tsx
 +++ b/web/src/components/layout/components/footer.tsx
 @@ -126,24 +126,27 @@ function LegalLinks(props: { leadingSeparator?: boolean }) {
@@ -1470,7 +1514,7 @@ index 438fc6c..cf3039e 100644
 +            ·
 +          </span>
 +          <a
-+            href='https://github.com/kareemheshaam/fakkah-ai'
++            href='/source'
 +            target='_blank'
 +            rel='noopener noreferrer'
 +            className='hover:text-foreground transition-colors'
@@ -1566,6 +1610,37 @@ index dcdbb63..e187671 100644
  
    const setDir = (dir: Direction) => {
      _setDir(dir)
+diff --git a/web/src/features/auth/components/terms-footer.tsx b/web/src/features/auth/components/terms-footer.tsx
+index e94aa94..f049643 100644
+--- a/web/src/features/auth/components/terms-footer.tsx
++++ b/web/src/features/auth/components/terms-footer.tsx
+@@ -43,7 +43,13 @@ export function TermsFooter({
+   const hasPrivacyPolicy = Boolean(status?.privacy_policy_enabled)
+ 
+   if (!hasUserAgreement && !hasPrivacyPolicy) {
+-    return null
++    return (
++      <p className={cn('text-muted-foreground text-center text-xs', className)}>
++        <a href='/source' className='hover:text-primary underline underline-offset-4'>
++          {t('Fakkah AI source')}
++        </a>
++      </p>
++    )
+   }
+ 
+   const agreementLink = {
+@@ -88,7 +94,10 @@ export function TermsFooter({
+           </a>
+         </>
+       )}
+-      .
++      .{' · '}
++      <a href='/source' className='hover:text-primary underline underline-offset-4'>
++        {t('Fakkah AI source')}
++      </a>
+     </p>
+   )
+ }
 diff --git a/web/src/features/auth/secure-verification/types.ts b/web/src/features/auth/secure-verification/types.ts
 index 831d7ee..7e09581 100644
 --- a/web/src/features/auth/secure-verification/types.ts

@@ -73,6 +73,10 @@ try {
   customer=await login(customerAccount);
   assert.equal((await api(customer,'/api/user/self')).quota,before.quota);
   assert.equal(customer.id,before.id??customer.id);
+  await api(admin,'/api/fakkah/admin/payment-settings','PUT',{
+    instructions:'Synthetic transfer instructions for the upgrade test.',
+    support_contact:'support@example.invalid',
+  });
   const order=await api(customer,'/api/fakkah/orders','POST',{requested_cents:100});
   assert.equal(order.status,'pending');
   check('Patched startup migrated stock rc.52 database and preserved existing users');

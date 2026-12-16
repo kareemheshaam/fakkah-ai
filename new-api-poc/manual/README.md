@@ -1,225 +1,107 @@
-# Fakkah AI manual wallet + one relay key (local PoC)
+# Fakkah AI Cloudflare deployment and manual wallet
 
-This is a small AGPL modification to New API `v1.0.0-rc.52` at
-`04dfcbb7128982d78b63a2ecb15f6d20c7305f44`. It is separate from Phase 1 and
-from the stock New API Type 60 routing demo. **Synthetic, loopback-only; do not
-deploy publicly or use real payment credentials. The optional local Sidrune
-smoke script reads the provider credential only for that isolated run.**
+This is the Fakkah modification to New API v1.0.0-rc.52, pinned to commit
+04dfcbb7128982d78b63a2ecb15f6d20c7305f44. The current deployment path is
+Cloudflare Workers with a Durable Object Container and Neon PostgreSQL. The
+GitHub repository can remain private; the running service provides a
+corresponding-source page and downloadable source archive at /source.
 
-## Workflow
+Staging and production are deployed separately and both run behind preview
+codes. Public registration stays closed until the remaining launch checks are
+complete. See [the launch handoff](LAUNCH.md). Do not use the production
+database for staging or destructive acceptance tests.
 
-1. A customer opens **Wallet**, enters a requested USD amount, and gets a
-   pending order number. The transfer itself is outside the app. The PoC does
-   not include bank details, proof uploads, a currency-conversion workflow or
-   online payment processing.
-2. Staff opens **Wallet → Manual payment review** and verifies the payment
-   against the actual transfer before entering its reference. **Confirm
-   payment** takes the amount from the saved order—there is no balance override
-   or amount field for full confirmation. Checking **The transfer arrived
-   short** exposes a separate **Approve partial amount** action and credits
-   only the received amount (it must be positive and below the request).
-3. Both actions close the order. Use a new order for a later transfer; refunds,
-   overpayments and split payments against the same order are not handled.
-   References use a single case-insensitive namespace (trimmed and uppercase).
-4. New customer accounts start at zero and receive one managed relay token in
-   the account-creation transaction. From **API Keys**, customers can reveal,
-   copy and rotate it. Reveal and rotation use distinct, single-use,
-   session-bound New API verification proofs. Stock relay-key endpoints are
-   staff-only in this mode. Dashboard access credentials are separate from
-   relay keys. Staff keeps the stock key tools for staff accounts.
+## Customer workflow
 
-## Build and test (PowerShell, Windows)
+1. Customers request a USD top-up in Wallet. The app creates a pending order;
+   payment is handled outside the app.
+2. An administrator verifies the transfer. Full confirmation credits the
+   requested amount automatically. If less arrived, the administrator records
+   only the received amount and approves a partial credit.
+3. Each customer receives one managed Fakkah API key and can rotate it. The
+   provider channel keys stay in New API and are never returned to customers.
+4. Wallet balance and request charges are handled by New API. The catalog
+   imports token-priced models from the seven Sidrune groups and applies the
+   agreed 30% markup over provider cost. Image and video models are excluded.
 
-Install Git, Go (the upstream module selects Go 1.26.10), Bun 1.4.4, and Node
-22+ (verified with Node 26). From the project root:
+Online payment processing and customer-facing payment instructions are not
+configured yet. The application refuses new top-ups until an administrator
+saves payment instructions and a support contact.
 
-```powershell
-pwsh -File .\new-api-poc\manual\build.ps1
-$exe = (Resolve-Path .\new-api-poc\.local\fakkah-manual.exe).Path
-node .\new-api-poc\manual\verify.mjs $exe
-```
+## Build and local checks (PowerShell)
 
-If Bun is not on PATH, pass its executable as `-Bun C:\path\to\bun.exe`.
-The build downloads pinned sources into the ignored
-`new-api-poc/.local/manual-source`, applies [new-api.patch](new-api.patch),
-checks and builds the web assets, and builds the Windows binary. It retains
-the upstream license and notices alongside the local artifacts.
+Install Git, Go 1.26.10, Bun 1.4.4, Node 22 or later, and Docker with a Linux
+engine. From the project root:
 
-## Launch package and production boundary
+    pwsh -File .\new-api-poc\manual\build.ps1
+    $exe = (Resolve-Path .\new-api-poc\.local\fakkah-manual.exe).Path
+    node .\new-api-poc\manual\verify.mjs $exe
+    node .\new-api-poc\manual\verify-sidrune-catalog.mjs $exe
+    npm run typecheck
+    npm test
+    npm run check:bundle
 
-The supported path for this product is the patched New API manual-wallet
-build. The separate Cloudflare Worker in the repository root is mock-only and
-does not route to Sidrune or implement customer wallets. The pinned New API
-base is `v1.0.0-rc.52`; treat this package as a **closed, invite-only pilot**
-until a production-supported upstream base and the remaining launch gates are
-approved.
+The build downloads the pinned upstream source to the ignored
+new-api-poc/.local/manual-source directory, applies new-api.patch, builds the
+web assets, and creates the local binary. The catalog verifier calls only the
+provider model-list and pricing endpoints; it does not generate a completion.
 
-Build and verify the local Linux image (this does not publish or deploy it):
+## Cloudflare staging
 
-```powershell
-pwsh -File .\manual\build.ps1 -Bun 'C:\path\to\bun.exe'
-node .\manual\verify.mjs (Resolve-Path .\.local\fakkah-manual.exe).Path
-pwsh -File .\manual\build-image.ps1
-docker image inspect fakkah/new-api-manual:v1.0.0-rc.52-fakkah-manual --format '{{.Os}}/{{.Architecture}} {{.Id}}'
-```
+The Wrangler file wrangler.newapi-staging.jsonc builds the container image
+from the pinned source and publishes the corresponding-source archive as a
+Worker asset. It uses a dedicated Durable Object namespace for the active
+container handler. The old container class remains only for rollback.
 
-The image above is `linux/amd64`. For a temporary no-server-cost pilot, OCI
-Always Free includes Ampere A1 ARM compute (up to 2 OCPUs and 12 GB RAM under
-the current free limits), so build an ARM64 image before transferring it:
+Configure these Worker secrets from a dedicated, non-production Neon branch:
 
-```powershell
-pwsh -File .\manual\build-image.ps1 -Platform linux/arm64
-docker image inspect fakkah/new-api-manual:v1.0.0-rc.52-fakkah-manual --format '{{.Os}}/{{.Architecture}} {{.Id}}'
-```
+- SQL_DSN: PostgreSQL connection string for the isolated staging branch.
+- SESSION_SECRET and CRYPTO_SECRET: independently generated random secrets.
+- PREVIEW_TOKEN: a long random preview code. It gates all staging app routes.
 
-OCI signup requires payment-card verification, ARM capacity can be unavailable,
-and Always Free instances may be reclaimed when idle. A purchased domain is not
-required for a temporary pilot: assign the VM a public IPv4 address and set
-`PUBLIC_DOMAIN` to that address. The pinned Caddy 2.11.9 configuration requests
-a short-lived Let's Encrypt IP certificate and renews it automatically; keep
-ports 80 and 443 reachable. The URL will be an IP address rather than a branded
-domain. Treat this free-tier setup as an invite-only pilot and keep encrypted
-database backups outside the VM.
+Set them with Wrangler's interactive secret prompt, for example:
 
-`compose.production.yaml` provides Caddy-managed HTTPS, Redis on a private
-network, the permanent Neon PostgreSQL branch, secure session cookies, and a
-root-only trusted-proxy address. From the linked project, pull the direct
-production connection string without printing it:
+    npx wrangler secret put SQL_DSN --config wrangler.newapi-staging.jsonc
+    npx wrangler secret put SESSION_SECRET --config wrangler.newapi-staging.jsonc
+    npx wrangler secret put CRYPTO_SECRET --config wrangler.newapi-staging.jsonc
+    npx wrangler secret put PREVIEW_TOKEN --config wrangler.newapi-staging.jsonc
 
-```powershell
-neon env pull --branch production --file manual/.env.production --env DATABASE_URL_UNPOOLED
-```
+The Worker config supplies SESSION_COOKIE_TRUSTED_URL and NODE_NAME. Never put
+secret values in Wrangler vars, source control, build arguments, or logs. Before
+starting the container, verify SQL_DSN points at the staging branch. New API
+runs database migrations during startup.
 
-Then set `PUBLIC_DOMAIN` to the VM's public IPv4 address and add separate random
-32-byte hex values for `REDIS_PASSWORD`, `SESSION_SECRET`, and `CRYPTO_SECRET`
-to that ignored file.
-The compose file reads `DATABASE_URL_UNPOOLED`, the variable name Neon writes.
-Keep the file out of Git and readable only by the deployment operator. Never
-use the expiring `newapi-staging` branch for live customer data. Initially
-allow only SSH from the administrator's current IP. Keep public ports 80 and
-443 closed until the root account is initialized. Transfer the built image
-through a private registry or `docker save`/`docker load`; the local image tag
-is not published automatically.
+Build the downloadable source archive and deploy staging with:
 
-The deployment commands below assume the current directory is the root of the
-New API checkout, with the `manual/` directory inside it.
+    npm run deploy:newapi:staging
 
-On the VM, start the gateway and Redis with the bootstrap overlay. It publishes
-the app only on loopback, so the setup wizard cannot be claimed from the
-internet. The temporary non-secure cookie is safe only through the encrypted
-SSH tunnel below; do not expose port 3000 publicly.
+Open /_preview on the workers.dev host, enter the preview code, then complete
+New API setup and create the root administrator. Keep customer registration
+disabled. Add the seven Sidrune channels using cn.sidrune.ai, preview the live
+catalog, verify its prices, then apply it. Configure payment instructions and
+a support contact only when they are ready for the staging acceptance run.
 
-```sh
-docker compose --env-file manual/.env.production -f manual/compose.production.yaml -f manual/compose.bootstrap.yaml config --quiet
-docker compose --env-file manual/.env.production -f manual/compose.production.yaml -f manual/compose.bootstrap.yaml up -d --wait gateway redis
-```
+The production Wrangler file also defaults to preview mode. Bootstrap only
+behind a separate production preview token, on its own Neon database with
+independent session and crypto secrets. Switch ACCESS_MODE to public in the
+production file only after setup and launch checks are complete. Production
+database migrations must not be tested by pointing staging at production.
 
-From the administrator's computer, open the SSH tunnel and visit the setup
-wizard over localhost:
+## Data protection and launch gates
 
-```sh
-ssh -L 3000:127.0.0.1:3000 <ssh-user>@<public-ip>
-```
+The staging database is disposable and contains test data only. Before
+accepting customer balances, configure backups for the production Neon branch
+using the selected Neon plan or a separate private backup store, then restore
+one backup into a new empty branch and verify users, wallet ledger, top-up
+orders, API key, channels, and usage history. The optional OCI backup scripts
+in this directory are not part of the Cloudflare deployment and are not
+configured.
 
-Open `http://localhost:3000/setup`. Create the root account, finish system
-initialization, sign in, and enroll MFA/passkeys. Then stop the bootstrap stack
-and allow public HTTPS traffic in both the OCI security list and VM firewall;
-keep SSH port 22 restricted to the administrator's current IP:
-
-```sh
-docker compose --env-file manual/.env.production -f manual/compose.production.yaml down
-```
-
-Start production without the bootstrap overlay:
-
-```sh
-docker compose --env-file manual/.env.production -f manual/compose.production.yaml config --quiet
-docker compose --env-file manual/.env.production -f manual/compose.production.yaml up -d --wait
-```
-
-The public IPv4 is the API host, so no DNS record is required for the initial
-pilot. Confirm HTTPS and set New API's server address to `https://<public-ip>`.
-
-The build uses **Fakkah AI** as its default name and starts with public
-registration disabled. Keep New API's required attribution visible. Add the
-seven Sidrune channels in the admin dashboard, preview and apply their model
-catalog, and verify the published resale rates and group match the approved
-terms. Save customer payment instructions and a support contact; the top-up
-API rejects new orders until both are present. Create one test customer, verify
-key rotation and usage, and keep registration closed until payment, support,
-catalog, and backup/restore acceptance are complete. Only then enable public
-sign-ups if you are ready to accept them. Do not switch this database out of
-manual mode.
-
-The free Neon plan has usage quotas and scales compute to zero after five idle
-minutes. The permanent database branch avoids the seven-day staging expiry,
-but free compute/storage and an idle-reclaimable free VM do not provide a
-production uptime guarantee. Keep the initial service invite-only and monitor
-Neon usage. Do not make a live generation call during local acceptance; an
-account owner must approve any billable provider request separately.
-
-## Production Neon backups to OCI Object Storage
-
-The two scripts in this directory back up only the permanent production Neon
-database; they do not back up New API's local logs or Redis cache. Dumps and
-their SHA-256 sidecars go into a private OCI bucket under
-**fakkah/neon-production/**. The restore script verifies the checksum and will
-only restore into a different, direct Neon endpoint whose database is empty.
-It uses one PostgreSQL transaction, so a failed restore leaves that target
-unchanged. Use a new empty Neon branch based on the empty baseline branch, not
-a sibling of production that already contains customer data.
-
-Create a private Object Storage bucket such as **fakkah-backups** in the same OCI
-region as the VM. Create an OCI dynamic group whose matching rule names the
-VM's exact instance OCID. Give that group access only to this bucket and the
-backup prefix; the host needs to upload and read backups, but it does not need
-permission to delete objects. One policy is:
-
-    Allow dynamic-group fakkah-backup-vm to manage objects in compartment <bucket-compartment>
-    where all {
-      target.bucket.name = 'fakkah-backups',
-      target.object.name = 'fakkah/neon-production/*',
-      any {
-        request.permission = 'OBJECT_INSPECT',
-        request.permission = 'OBJECT_READ',
-        request.permission = 'OBJECT_CREATE',
-        request.permission = 'OBJECT_OVERWRITE'
-      }
-    }
-
-The scripts use OCI instance-principal authentication, so no OCI API signing
-key is saved on the VM. Install the official OCI CLI so its executable is at
-**/usr/local/bin/oci**, and pull the pinned PostgreSQL client image on the VM. Then
-install the systemd units:
-
-    sudo install -d -m 0750 /opt/fakkah/manual /etc/fakkah
-    # Run from the New API checkout root on the VM.
-    sudo docker pull postgres:18.2-alpine@sha256:035b9ab53cfa147d7202b61f5f7782b939ae815b7d6bc81c96b7b42ff1fca950
-    sudo chmod 0750 manual/backup-neon.sh manual/restore-neon.sh
-    sudo install -m 0644 manual/fakkah-db-backup.service manual/fakkah-db-backup.timer /etc/systemd/system/
-    sudo install -o root -g root -m 0600 manual/backup.env.example /etc/fakkah/backup.env
-    sudoedit /etc/fakkah/backup.env
-    sudo systemctl daemon-reload
-    sudo systemctl enable --now fakkah-db-backup.timer
-    sudo systemctl start fakkah-db-backup.service
-    sudo systemctl status fakkah-db-backup.service --no-pager
-
-Fill in the VM's OCI region, tenancy Object Storage namespace, and bucket name.
-The service reads the production Neon URL from the root-only
-**/opt/fakkah/manual/.env.production**. Run a first backup manually and verify
-that both the **.dump** and **.dump.sha256** objects exist. The timer runs every
-day at 03:10 UTC, including after a stopped VM starts again.
-
-**backup-lifecycle.json** is a disabled example. It is deliberately not
-applied automatically because enabling its 30-day expiration permanently
-deletes older backups. Choose and approve a retention period after checking the
-bucket's storage allowance; then apply an enabled policy through the OCI
-Console. Until then, monitor free storage and remove no backup automatically.
-
-Before launch, restore a backup into a newly created empty Neon endpoint and
-verify the accounts, wallet ledger, channels, managed key, and usage history.
-Never aim a restore at production. This rehearsal verifies the database only;
-keep the matching deployment secrets and any separately retained logs secure.
+Keep registration closed until the production secret set and database are
+verified, all seven Sidrune channels and their published prices are checked,
+payment instructions and support contact are saved, and backup/restore and
+request billing have passed on the production-shaped environment. Start with
+invite-only access and monitor Cloudflare, Neon, and Sidrune usage.
 
 ## Sidrune model catalog
 
@@ -275,7 +157,7 @@ manual gateway routes passed end to end.
 
 ## Behavior and remaining work
 
-- `FAKKAH_MANUAL_MODE=true` is set by the harness only. Use a fresh, dedicated
+- `FAKKAH_MANUAL_MODE=true` is set by the harness and the container wrapper. Use a fresh, dedicated
   database, not the stock routing database or a production one. In-place
   customer/token migration and account role changes on an existing installation
   are out of scope. The stock schema upgrade was tested, but existing stock

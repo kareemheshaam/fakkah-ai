@@ -1,15 +1,26 @@
-import { Container, getContainer } from "@cloudflare/containers";
+import { DurableObject } from "cloudflare:workers";
+import { Container } from "@cloudflare/containers";
 
 interface Env {
-  NEW_API_CONTAINER: DurableObjectNamespace<NewApiContainer>;
-  PREVIEW_TOKEN: string;
+  NEW_API_CONTAINER_DURABLE: DurableObjectNamespace<NewApiContainerDurable>;
+  SOURCE_ASSETS: Fetcher;
+  PREVIEW_TOKEN?: string;
+  ACCESS_MODE: "preview" | "public";
   SQL_DSN: string;
   SESSION_SECRET: string;
   CRYPTO_SECRET: string;
+  SESSION_COOKIE_TRUSTED_URL: string;
+  NODE_NAME: string;
 }
 
 const previewCookie = "fakkah_newapi_preview";
 const previewPath = "/_preview";
+const sourcePath = "/source";
+const sourceArchivePath = "/source.zip";
+const containerPort = 3000;
+const containerIdleTimeoutMs = 5 * 60 * 1000;
+const containerStartupTimeoutMs = 180 * 1000;
+const containerProbeTimeoutMs = 2 * 1000;
 const noStore = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
 function cookieValue(request: Request, name: string): string | undefined {
@@ -44,7 +55,7 @@ function previewPage(): Response {
   );
 }
 
-function previewCookieResponse(request: Request, token: string): Response {
+function previewCookieResponse(token: string): Response {
   return new Response(null, {
     status: 303,
     headers: {
@@ -56,56 +67,211 @@ function previewCookieResponse(request: Request, token: string): Response {
   });
 }
 
+function correspondingSourcePage(): Response {
+  const archive = sourceArchivePath;
+  return new Response(
+    `<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fakkah AI source code</title><main><h1>Corresponding source code</h1><p>This service runs a modified New API build under the GNU Affero General Public License, version 3 or later.</p><p><a href="${archive}">Download the source and build materials</a></p><p>The archive contains the exact pinned upstream source, Fakkah modifications, build instructions, and applicable license notices. It does not contain service credentials.</p></main></html>`,
+    {
+      headers: {
+        "Cache-Control": "public, max-age=3600",
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; frame-ancestors 'none'",
+        "Content-Type": "text/html; charset=utf-8",
+        "Referrer-Policy": "no-referrer",
+        "X-Content-Type-Options": "nosniff",
+      },
+    },
+  );
+}
+
+function withSourceLink(response: Response, origin: string): Response {
+  const headers = new Headers(response.headers);
+  headers.append(
+    "Link",
+    `<${new URL(sourcePath, origin).toString()}>; rel="alternate"; type="text/html"; title="Corresponding Source"`,
+  );
+  return new Response(response.body, {
+    status: response.status,
+    statusText: response.statusText,
+    headers,
+  });
+}
+
+function containerEnvironment(env: Env): Record<string, string> {
+  return {
+    HOST: "0.0.0.0",
+    PORT: String(containerPort),
+    TZ: "Africa/Cairo",
+    DEFAULT_LANGUAGE: "en",
+    FAKKAH_MANUAL_MODE: "true",
+    GENERATE_DEFAULT_TOKEN: "false",
+    DEBUG: "false",
+    ERROR_LOG_ENABLED: "false",
+    BATCH_UPDATE_ENABLED: "false",
+    TRUSTED_PROXIES: "none",
+    SESSION_COOKIE_SECURE: "true",
+    SESSION_COOKIE_TRUSTED_URL: env.SESSION_COOKIE_TRUSTED_URL,
+    SESSION_SECRET: env.SESSION_SECRET,
+    CRYPTO_SECRET: env.CRYPTO_SECRET,
+    SQL_DSN: env.SQL_DSN,
+    NODE_NAME: env.NODE_NAME,
+  };
+}
+
+// Retained for rollback while Cloudflare's previous default scheduler is retired.
+// The active route uses NewApiContainerDurable below.
 export class NewApiContainer extends Container<Env> {
-  defaultPort = 3000;
-  sleepAfter = "2m";
+  defaultPort = containerPort;
+  sleepAfter = "5m";
   enableInternet = true;
   entrypoint = ["/new-api", "--log-dir", "/data/logs"];
-  envVars: Record<string, string> = {
-      HOST: "0.0.0.0",
-      PORT: "3000",
-      TZ: "Africa/Cairo",
-      DEFAULT_LANGUAGE: "en",
-      FAKKAH_MANUAL_MODE: "true",
-      GENERATE_DEFAULT_TOKEN: "false",
-      DEBUG: "false",
-      ERROR_LOG_ENABLED: "false",
-      BATCH_UPDATE_ENABLED: "false",
-      TRUSTED_PROXIES: "none",
-      SESSION_COOKIE_SECURE: "true",
-      SESSION_SECRET: this.env.SESSION_SECRET,
-      CRYPTO_SECRET: this.env.CRYPTO_SECRET,
-      SQL_DSN: this.env.SQL_DSN,
-      NODE_NAME: "fakkah-newapi-staging",
-  };
+  envVars: Record<string, string> = containerEnvironment(this.env);
+}
+
+export class NewApiContainerDurable extends DurableObject<Env> {
+  private startup: Promise<void> | undefined;
+  private ready = false;
+
+  private async startAndWaitForReady(): Promise<void> {
+    const container = this.ctx.container;
+    if (!container) throw new Error("container_unavailable");
+
+    if (!container.running) {
+      container.start({
+        image: container.images.newapi,
+        instance: "basic",
+        enableInternet: true,
+        entrypoint: ["/new-api", "--log-dir", "/data/logs"],
+        env: containerEnvironment(this.env),
+      });
+    }
+    await container.setInactivityTimeout(containerIdleTimeoutMs);
+
+    const deadline = Date.now() + containerStartupTimeoutMs;
+    const port = container.getTcpPort(containerPort);
+    while (Date.now() < deadline) {
+      let response: Response | undefined;
+      try {
+        response = await port.fetch(
+          new Request("http://container/api/status", {
+            headers: { Accept: "application/json", "Accept-Language": "en" },
+            signal: AbortSignal.timeout(containerProbeTimeoutMs),
+          }),
+        );
+      } catch {
+        // The listener is not ready yet; retry until the startup deadline.
+      }
+      if (response?.status === 200 && response.headers.get("Content-Type")?.includes("application/json")) {
+        await response.body?.cancel();
+        return;
+      }
+      await response?.body?.cancel();
+      await scheduler.wait(1_000);
+    }
+    throw new Error("container_not_ready");
+  }
+
+  private async ensureReady(): Promise<void> {
+    const container = this.ctx.container;
+    if (!container) throw new Error("container_unavailable");
+    if (this.startup) {
+      await this.startup;
+      return;
+    }
+    if (this.ready && container.running) return;
+    this.ready = false;
+    this.startup = this.startAndWaitForReady().then(() => {
+      this.ready = true;
+    }).finally(() => {
+      this.startup = undefined;
+    });
+    await this.startup;
+  }
+
+  async fetch(request: Request): Promise<Response> {
+    await this.ensureReady();
+    const container = this.ctx.container;
+    if (!container) throw new Error("container_unavailable");
+    try {
+      const url = new URL(request.url);
+      url.protocol = "http:";
+      return await container.getTcpPort(containerPort).fetch(url.toString(), request);
+    } catch (error) {
+      this.ready = false;
+      throw error;
+    }
+  }
 }
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    const previewToken = env.PREVIEW_TOKEN ?? "";
+    const previewEnabled = env.ACCESS_MODE === "preview";
+    if ((!previewEnabled && env.ACCESS_MODE !== "public") || (previewEnabled && !previewToken)) {
+      return new Response("Not found", { status: 404, headers: noStore });
+    }
     const cookie = cookieValue(request, previewCookie);
-    const hasPreviewCookie = cookie !== undefined && secureEqual(cookie, env.PREVIEW_TOKEN);
+    const hasPreviewCookie =
+      previewEnabled && cookie !== undefined && secureEqual(cookie, previewToken);
 
-    if (url.pathname === previewPath && request.method === "GET") return previewPage();
+    if (url.pathname === previewPath) {
+      if (!previewEnabled) return new Response("Not found", { status: 404, headers: noStore });
+      if (request.method === "GET") return previewPage();
+      if (request.method !== "POST") return new Response("Method not allowed", { status: 405, headers: noStore });
 
-    if (url.pathname === previewPath && request.method === "POST") {
       const origin = request.headers.get("Origin");
       if (origin !== url.origin || !request.headers.get("Content-Type")?.startsWith("application/x-www-form-urlencoded")) {
         return new Response("Forbidden", { status: 403, headers: noStore });
       }
       const form = await request.formData();
       const code = form.get("code");
-      if (typeof code !== "string" || !secureEqual(code, env.PREVIEW_TOKEN)) {
+      if (typeof code !== "string" || !secureEqual(code, previewToken)) {
         return new Response("Invalid preview code", { status: 401, headers: noStore });
       }
-      return previewCookieResponse(request, env.PREVIEW_TOKEN);
+      return previewCookieResponse(previewToken);
     }
 
-    if (!hasPreviewCookie) return new Response("Not found", { status: 404, headers: noStore });
+    if (previewEnabled && !hasPreviewCookie) {
+      return new Response("Not found", { status: 404, headers: noStore });
+    }
+
+    if (url.pathname === sourcePath) {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return new Response("Method not allowed", { status: 405, headers: noStore });
+      }
+      const response = correspondingSourcePage();
+      if (previewEnabled) response.headers.set("Cache-Control", "private, no-store");
+      return request.method === "HEAD" ? new Response(null, { headers: response.headers }) : response;
+    }
+
+    if (url.pathname === sourceArchivePath) {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return new Response("Method not allowed", { status: 405, headers: noStore });
+      }
+      const response = await env.SOURCE_ASSETS.fetch(new Request(url.origin + sourceArchivePath, { method: request.method }));
+      const headers = new Headers(response.headers);
+      headers.set("X-Content-Type-Options", "nosniff");
+      if (previewEnabled) headers.set("Cache-Control", "private, no-store");
+      if (response.ok) headers.set("Content-Disposition", 'attachment; filename="fakkah-ai-source.zip"');
+      return new Response(response.body, { status: response.status, headers });
+    }
 
     try {
-      return await getContainer(env.NEW_API_CONTAINER).fetch(request);
-    } catch {
+      const container = env.NEW_API_CONTAINER_DURABLE.getByName("fakkah-newapi");
+      const headers = new Headers(request.headers);
+      const cookies = (headers.get("Cookie") ?? "").split(";")
+        .map((item) => item.trim())
+        .filter((item) => item && !item.startsWith(previewCookie + "="));
+      if (cookies.length) headers.set("Cookie", cookies.join("; "));
+      else headers.delete("Cookie");
+      const response = await container.fetch(new Request(request, { headers }));
+      return withSourceLink(response, url.origin);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      const code = /container_not_ready|timeout|timed out|start/i.test(message)
+        ? "container_not_ready"
+        : "container_request_failed";
+      console.error("NewAPI durable container request failed", { code });
       return new Response("Gateway is starting or temporarily unavailable", {
         status: 503,
         headers: { ...noStore, "Retry-After": "10" },

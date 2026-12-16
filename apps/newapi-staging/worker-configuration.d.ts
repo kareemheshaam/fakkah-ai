@@ -1,5 +1,5 @@
 /* eslint-disable */
-// Runtime types generated with workerd@1.20261208.1 2026-12-15 nodejs_compat
+// Runtime types generated with workerd@1.20261208.1 2026-12-15 enable_abortsignal_rpc,nodejs_compat
 // Begin runtime types
 /*! *****************************************************************************
 Copyright (c) Cloudflare. All rights reserved.
