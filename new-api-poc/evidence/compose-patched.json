@@ -1,0 +1,72 @@
+{
+  "date": "2026-12-16",
+  "release": "v1.0.0-rc.52-fakkah-manual",
+  "imageId": "sha256:7cc48e957d80cf1b134c2d93f6f0364cd4ab29f76bea9d22af3bf17f00deeb60",
+  "runtime": "Docker",
+  "database": "PostgreSQL 17.10",
+  "redis": "7.4.9",
+  "internalNetwork": true,
+  "publishedPorts": false,
+  "checks": [
+    {
+      "name": "Patched local instance and dashboard assets",
+      "status": "PASS"
+    },
+    {
+      "name": "Account creation provisions one managed key and zero credit",
+      "status": "PASS"
+    },
+    {
+      "name": "Public signup fails closed until all release prerequisites are configured",
+      "status": "PASS"
+    },
+    {
+      "name": "Register local mock relay channel",
+      "status": "PASS"
+    },
+    {
+      "name": "Permissions, key ownership and one-use verification",
+      "status": "PASS"
+    },
+    {
+      "name": "Only root can review payments or sync Sidrune catalog",
+      "status": "PASS"
+    },
+    {
+      "name": "Top-up orders stay disabled until payment and support details are configured",
+      "status": "PASS"
+    },
+    {
+      "name": "Zero wallet sends nothing upstream",
+      "status": "PASS"
+    },
+    {
+      "name": "Full $10 confirmation credits stored amount once under concurrency and exact replay",
+      "status": "PASS"
+    },
+    {
+      "name": "Partial $8 credit closes $10 order; duplicate reference cannot credit another wallet",
+      "status": "PASS"
+    },
+    {
+      "name": "Positive but insufficient wallet sends nothing upstream",
+      "status": "PASS"
+    },
+    {
+      "name": "Concurrent wallet requests reserve quota before upstream submission",
+      "status": "PASS"
+    },
+    {
+      "name": "Rotation revokes old key, preserves token ID/balance/history, and new key is metered",
+      "status": "PASS"
+    },
+    {
+      "name": "Restart repeats migrations and preserves wallet, orders, and key",
+      "status": "PASS"
+    },
+    {
+      "name": "No sampled credentials or payment references in gateway logs",
+      "status": "PASS"
+    }
+  ]
+}

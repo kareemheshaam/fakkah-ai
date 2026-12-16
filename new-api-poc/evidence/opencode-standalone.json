@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-16",
+  "client": "OpenCode CLI v2.5.1",
+  "mode": "standalone isolated profile; Chat Completions",
+  "providerConfig": "CC Switch-compatible OpenAI Compatible shape, not managed by CC Switch",
+  "payload": "synthetic only",
+  "validExit": 0,
+  "fixtureText": true,
+  "usageRows": 1,
+  "walletDebit": 15,
+  "loggedQuota": 15.0,
+  "invalidExit": 1,
+  "invalidAuthMarker": true,
+  "invalidDebit": 0
+}

@@ -1,0 +1,142 @@
+{
+  "runtime": "Docker/PostgreSQL/Redis",
+  "release": "v1.0.0-rc.52",
+  "checks": [
+    {
+      "name": "Fresh local instances healthy",
+      "status": "PASS"
+    },
+    {
+      "name": "Seed via supported dashboard APIs: two Type 60 channels, separate upstream keys",
+      "status": "PASS"
+    },
+    {
+      "name": "Start metering baseline",
+      "status": "PASS"
+    },
+    {
+      "name": "Model discovery exposes the public alias only",
+      "status": "PASS"
+    },
+    {
+      "name": "A: basic routing and mapping to A",
+      "status": "PASS"
+    },
+    {
+      "name": "C: A returns 503, then same request succeeds on B",
+      "status": "PASS"
+    },
+    {
+      "name": "B/D: change B priority in admin API, same request/key/alias maps to B",
+      "status": "PASS"
+    },
+    {
+      "name": "E: SSE chunks, finish event, usage, DONE, and B mapping",
+      "status": "PASS"
+    },
+    {
+      "name": "F: exact usage, log and wallet/key reconciliation",
+      "status": "PASS",
+      "detail": {
+        "reported": [
+          {
+            "stream": false,
+            "prompt": 8,
+            "completion": 4,
+            "total": 12,
+            "cached": 2,
+            "reasoning": 1
+          },
+          {
+            "stream": false,
+            "prompt": 8,
+            "completion": 4,
+            "total": 12,
+            "cached": 2,
+            "reasoning": 1
+          },
+          {
+            "stream": false,
+            "prompt": 8,
+            "completion": 4,
+            "total": 12,
+            "cached": 2,
+            "reasoning": 1
+          },
+          {
+            "stream": true,
+            "prompt": 8,
+            "completion": 4,
+            "total": 12,
+            "cached": 2,
+            "reasoning": 1
+          }
+        ],
+        "summary": [
+          {
+            "stream": true,
+            "prompt": 8,
+            "completion": 4,
+            "units": 15
+          },
+          {
+            "stream": false,
+            "prompt": 8,
+            "completion": 4,
+            "units": 15
+          },
+          {
+            "stream": false,
+            "prompt": 8,
+            "completion": 4,
+            "units": 15
+          },
+          {
+            "stream": false,
+            "prompt": 8,
+            "completion": 4,
+            "units": 15
+          }
+        ],
+        "deltas": {
+          "wallet": 60,
+          "token": 60
+        }
+      }
+    },
+    {
+      "name": "Provider metadata: normal bodies and SSE echo only the public model",
+      "status": "FAIL",
+      "detail": "Non-alias model in 3/3 JSON responses and 4 SSE events"
+    },
+    {
+      "name": "Admin controls eligible group, channel availability and configured weight",
+      "status": "PASS"
+    },
+    {
+      "name": "Relay rejects invalid key and aliases; ignores provider hints",
+      "status": "PASS"
+    },
+    {
+      "name": "Both failed: controlled 503 error, no charge",
+      "status": "PASS"
+    },
+    {
+      "name": "Access: relay key and normal dashboard session cannot read/edit channels or read provider keys",
+      "status": "PASS"
+    },
+    {
+      "name": "Access: customer cannot read another wallet, key, or usage rows",
+      "status": "PASS"
+    },
+    {
+      "name": "Access: sampled customer surfaces do not contain upstream secrets/URLs/names",
+      "status": "PASS"
+    },
+    {
+      "name": "Access: customer usage surfaces hide internal channel IDs",
+      "status": "FAIL",
+      "detail": "Internal channel IDs present (dashboard logs: true, token logs: true)"
+    }
+  ]
+}

@@ -9,23 +9,25 @@ import { fileURLToPath } from 'node:url';
 import { fixture } from '../mock.mjs';
 
 const [exe, hold] = process.argv.slice(2);
-assert(exe && isAbsolute(exe) && (!hold || hold === '--hold'), 'Usage: node verify.mjs <absolute patched exe path> [--hold]');
-const local = fileURLToPath(new URL('../.local/', import.meta.url));
+const docker = exe === '--docker' && !hold;
+assert(docker || (exe && isAbsolute(exe) && (!hold || hold === '--hold')), 'Usage: node verify.mjs <absolute patched exe path> [--hold], or use the isolated Compose runner');
+const local = docker ? '/result' : fileURLToPath(new URL('../.local/', import.meta.url));
 await mkdir(local, { recursive: true });
-const dir = await mkdtemp(join(local, 'manual-'));
+const dir = docker ? local : await mkdtemp(join(local, 'manual-'));
 const secret = () => randomBytes(32).toString('hex');
 const password = () => 'P0c!a' + secret().slice(0, 30);
-const fixtureKey = secret();
-const fixtureControl = secret();
-const fixtureServer = fixture({ id: 'a', key: fixtureKey, control: fixtureControl });
+const fixtureKey = docker ? process.env.FIXTURE_A_KEY : secret();
+const fixtureControl = docker ? process.env.FIXTURE_CONTROL : secret();
+assert(/^[a-f0-9]{64}$/.test(fixtureKey ?? '') && /^[a-f0-9]{64}$/.test(fixtureControl ?? ''), 'Invalid fixture secrets');
+const fixtureServer = docker ? null : fixture({ id: 'a', key: fixtureKey, control: fixtureControl });
 const logPath = join(dir, 'process.log');
-const log = await open(logPath, 'wx', 0o600);
+const log = docker ? null : await open(logPath, 'wx', 0o600);
 const checks = [];
 const relayPort = Number(process.env.FAKKAH_TEST_PORT || '3140');
 assert(Number.isInteger(relayPort) && relayPort > 1024 && relayPort < 65536);
 const startupAttempts = Number(process.env.FAKKAH_TEST_STARTUP_ATTEMPTS || '60');
 assert(Number.isSafeInteger(startupAttempts) && startupAttempts > 0 && startupAttempts <= 900);
-const origin = 'http://127.0.0.1:' + relayPort;
+const origin = docker ? 'http://gateway:3000' : 'http://127.0.0.1:' + relayPort;
 let proc;
 let intentionalStop = false;
 const stopped = () => { intentionalStop = true; proc?.kill(); };
@@ -43,6 +45,19 @@ const runtimeEnv = { ...base, TEMP: dir, TMP: dir, HOST: '127.0.0.1', PORT: Stri
 const spawnServer = () => spawn(exe, ['--log-dir', logDir], {
   cwd: dir, windowsHide: true, stdio: ['ignore', log.fd, log.fd], env: runtimeEnv,
 });
+
+async function dockerStep(name) {
+  await writeFile(join(dir, `${name}.request`), '', { flag: 'wx' });
+  for (let i = 0; i < 240; i++) {
+    assert(!intentionalStop, 'Test canceled');
+    try {
+      assert.equal(await readFile(join(dir, `${name}.done`), 'utf8'), 'ok');
+      return;
+    } catch (error) { if (error.code !== 'ENOENT') throw error; }
+    await sleep(500);
+  }
+  throw new Error(`Timed out waiting for Compose host: ${name}`);
+}
 
 async function raw(path, { method = 'GET', body, headers = {} } = {}, baseURL = origin) {
   const response = await fetch(baseURL + path, {
@@ -84,11 +99,14 @@ async function session(account) {
 }
 
 try {
-  fixtureServer.listen(0, '127.0.0.1');
-  await once(fixtureServer, 'listening');
-  const fixtureURL = 'http://127.0.0.1:' + fixtureServer.address().port;
-  proc = spawnServer();
-  await once(proc, 'spawn');
+  let fixtureURL = 'http://mock-a:3000';
+  if (!docker) {
+    fixtureServer.listen(0, '127.0.0.1');
+    await once(fixtureServer, 'listening');
+    fixtureURL = 'http://127.0.0.1:' + fixtureServer.address().port;
+    proc = spawnServer();
+    await once(proc, 'spawn');
+  }
   let root, ordinaryAdmin, buyer, other, registrant, raceBuyer, initialKey, newKey, tinyKey;
   let unit, full, partial;
   const model = 'fakkah-manual-demo';
@@ -118,7 +136,7 @@ try {
   await doCheck('Patched local instance and dashboard assets', async () => {
     let status;
     for (let i = 0; i < startupAttempts && !status; i++) {
-      assert(proc.exitCode === null && !intentionalStop, 'Patched executable exited');
+      assert((docker || proc.exitCode === null) && !intentionalStop, 'Patched gateway exited');
       try { status = requireSuccess(await raw('/api/status'), 'Status'); } catch { await sleep(400); }
     }
     assert(status?.fakkah_manual_mode && status.version.endsWith('-fakkah-manual'), 'Fakkah manual mode not running');
@@ -365,11 +383,13 @@ try {
     }
     assert(billed < baseline);
     const beforeLogs = (await buyer.api('/api/log/self?p=1&page_size=50')).items;
-    assert(beforeLogs.some((entry) => entry.model_name === model));
-    assert(beforeLogs.every((entry) => !entry.channel), 'Customer dashboard logs exposed an internal channel ID');
+    const hidesChannel = (entry) => !entry.channel && !entry.channel_id;
+    assert(beforeLogs.some((entry) => entry.model_name === model && entry.type === 2));
+    assert(beforeLogs.every(hidesChannel), 'Customer dashboard logs exposed an internal channel ID');
     const keyLogs = await raw('/api/log/token', { headers: bearer(initialKey.key) });
     assert(keyLogs.status === 200 && keyLogs.data?.success === true, 'Customer API key usage endpoint failed');
-    assert(keyLogs.data.data.every((entry) => !entry.channel), 'Customer API key logs exposed an internal channel ID');
+    assert(keyLogs.data.data.some((entry) => entry.model_name === model && entry.type === 2), 'No relay usage returned with customer key');
+    assert(keyLogs.data.data.every(hidesChannel), 'Customer API key logs exposed an internal channel ID');
     const proof = await buyer.proof('fakkah.key.rotate');
     newKey = requireSuccess(await buyer.raw(rotate, 'POST', {}, proof), 'Rotate');
     assert.equal(newKey.token_id, initialKey.token_id);
@@ -393,14 +413,17 @@ try {
 
   await doCheck('Restart repeats migrations and preserves wallet, orders, and key', async () => {
     const balanceBeforeRestart = await balance(buyer);
-    const stopped = once(proc, 'exit');
-    proc.kill();
-    await stopped;
-    proc = spawnServer();
-    await once(proc, 'spawn');
+    if (docker) await dockerStep('restart');
+    else {
+      const stopped = once(proc, 'exit');
+      proc.kill();
+      await stopped;
+      proc = spawnServer();
+      await once(proc, 'spawn');
+    }
     let status;
     for (let i = 0; i < startupAttempts && !status; i++) {
-      assert(proc.exitCode === null && !intentionalStop, 'Restarted gateway exited');
+      assert((docker || proc.exitCode === null) && !intentionalStop, 'Restarted gateway exited');
       try { status = requireSuccess(await raw('/api/status'), 'Restarted status'); } catch { await sleep(400); }
     }
     assert(status?.fakkah_manual_mode && status.version.endsWith('-fakkah-manual'), 'Restarted gateway not ready');
@@ -419,7 +442,8 @@ try {
   });
 
   await doCheck('No sampled credentials or payment references in gateway logs', async () => {
-    const paths = [logPath, ...(await readdir(join(dir, 'logs'))).filter((p) => p.endsWith('.log')).map((p) => join(dir, 'logs', p))];
+    if (docker) await dockerStep('logs');
+    const paths = [logPath, ...(await readdir(logDir)).filter((p) => p.endsWith('.log')).map((p) => join(logDir, p))];
     const sensitive = [firstReference, firstReference.toUpperCase(), fixtureKey, ...[initialKey, newKey, tinyKey].map(({ key }) => key.slice(3)),
       ...[root, buyer, other, registrant, raceBuyer].flatMap((actor) => [actor.account.password, actor.token])];
     for (const path of paths) {
@@ -442,13 +466,13 @@ try {
     proc.kill();
     await closed;
   }
-  fixtureServer.closeAllConnections();
-  fixtureServer.close();
-  await log.close();
-  const database = process.env.FAKKAH_TEST_SQL_DSN?.startsWith('postgres') ? 'PostgreSQL' :
+  fixtureServer?.closeAllConnections();
+  fixtureServer?.close();
+  await log?.close();
+  const database = docker || process.env.FAKKAH_TEST_SQL_DSN?.startsWith('postgres') ? 'PostgreSQL' :
     process.env.FAKKAH_TEST_SQL_DSN ? 'MySQL' : 'SQLite';
-  await writeFile(join(dir, 'manual-results.json'), JSON.stringify({ runtime: 'native', database,
-    redis: Boolean(process.env.FAKKAH_TEST_REDIS_CONN_STRING), checks }, null, 2));
+  await writeFile(join(dir, 'manual-results.json'), JSON.stringify({ runtime: docker ? 'Docker' : 'native', database,
+    redis: docker || Boolean(process.env.FAKKAH_TEST_REDIS_CONN_STRING), checks }, null, 2));
   console.log('Results: ' + join(dir, 'manual-results.json'));
 }
 

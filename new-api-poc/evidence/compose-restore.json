@@ -1,0 +1,14 @@
+{
+  "date": "2026-12-16",
+  "scope": "Separate stock Compose restore, synthetic accounts and mock traffic only",
+  "database": "PostgreSQL 17.10 and quiesced SQLite replica volumes",
+  "cache": "Fresh Redis 7.4.9",
+  "checks": {
+    "rootAndCustomerLogin": "PASS",
+    "channelPrioritiesMatchBeforeRestore": "PASS",
+    "walletAndUsageMatchBeforeRestore": "PASS",
+    "existingCustomerKeyListsPublicAlias": "PASS",
+    "newCompletionReachesPreferredFixture": "PASS",
+    "newUsageMatchesWalletDebit": "PASS"
+  }
+}

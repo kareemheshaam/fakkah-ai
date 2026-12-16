@@ -12,7 +12,7 @@ The provider replicas are real instances of the same pinned release, not substit
 
 ## Docker (preferred for a repeatable PostgreSQL + Redis test)
 
-Based on the [tagged Compose file](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/docker-compose.yml) and the [official deployment guide](https://docs.newapi.ai/en/docs/installation/deployment-methods/docker-compose-installation). Version tags and registry manifest SHA-256 digests are pinned. Fakkah uses PostgreSQL and Redis; the provider replicas use separate SQLite volumes. Only the gateway is published; backing services and runner are on a private `internal` bridge. Run commands from `D:\fakkah_ai\new-api-poc`:
+Based on the [tagged Compose file](https://github.com/QuantumNous/new-api/blob/v1.0.0-rc.52/docker-compose.yml) and the [official deployment guide](https://docs.newapi.ai/en/docs/installation/deployment-methods/docker-compose-installation). Version tags and registry manifest SHA-256 digests are pinned. Fakkah uses PostgreSQL and Redis; the provider replicas use separate SQLite volumes. Gateway, upstreams, mocks, database, cache and runner have no published ports and use an `internal` bridge. A dedicated TCP forwarder joins that bridge and an ingress bridge so Docker can publish just the gateway on `127.0.0.1`; it has a fixed destination and doesn't handle HTTP or inspect payloads. Set `POC_PORT` if 3100 is in use. Run commands from `D:\fakkah_ai\new-api-poc`:
 
 ```powershell
 node local.mjs init                       # first time only; creates ignored .env and .local
@@ -40,7 +40,9 @@ Use `.local/credentials.json` locally for the gateway root login, normal custome
 
 **Reset only this disposable Compose project:** back it up first if its logs/accounts matter, then run `docker compose --profile tools down --volumes`, `docker compose up -d --wait`, and `docker compose run --rm runner`. The first command erases **this PoC's named volumes**; it was not run here. The runner refuses initialized instances and does not re-seed existing data. Local reports and credentials on disk are replaced by a fresh successful seed; archive them separately if needed. Keep `.env` for routine start/stop; if intentionally rotating all secrets, do so only after shutting down and removing the fresh PoC data that depends on them.
 
-### Backup / restore rehearsal (not executed here)
+**Observed on December 16, 2026:** [Stock results](evidence/compose-stock.json) verify the PostgreSQL 17.10 / Redis 7.4.9 topology. The stock image still returns mapped model IDs and internal channel IDs in the sampled responses, so the runner exits 1 for those two assertions. The [separate production-image test](evidence/compose-patched.json) passed the sample channel-ID privacy and payment tests; it does not make mapped names private.
+
+### Backup / restore rehearsal (verified with synthetic accounts)
 
 1. Stop gateway and replicas (`docker compose stop gateway upstream-a upstream-b`), leaving PostgreSQL running. Create a new, privately ACL'd backup directory inside `.local`. Save a binary PostgreSQL dump inside the container, then copy it out to avoid PowerShell binary redirection:
 
@@ -55,7 +57,7 @@ Use `.local/credentials.json` locally for the gateway root login, normal custome
    ```
 
    Store the matching `.env` in a separate secret store; losing the crypto/session secrets or fixture keys may break restored state. The PostgreSQL dump contains accounts, keys, config, balances and usage. The replica snapshots are quiescent and include all SQLite sidecars, if present. Treat all snapshots as secrets. Redis here is for cache/rate counters; start fresh Redis on restore, not stale cached credentials/quota. If adding durable queue features later, revisit whether Redis must also be backed up.
-2. Restore into an empty **separate** Compose project before considering replacement. Stop the original so the loopback port is available. Use the matching secret file and `-p fakkah-new-api-restore` on every command below. Do not run the seed runner on a restore.
+2. Restore into an empty **separate** Compose project before considering replacement. Stop the original or set `$env:POC_PORT` to another unused loopback port for the restore. Use the matching secret file and `-p fakkah-new-api-restore` on every command below. Do not run the seed runner on a restore.
 
    ```powershell
    docker compose -p fakkah-new-api-restore up -d --wait postgres redis
@@ -69,11 +71,11 @@ Use `.local/credentials.json` locally for the gateway root login, normal custome
    docker compose -p fakkah-new-api-restore up -d --wait
    ```
 
-   Verify root and customer access, alias routing, quota and usage from the backup, then stop the restore project. Store production backups off host, encrypt them, and rehearse restore against RPO/RTO targets.
+   Verify root and customer access, alias routing, quota and usage from the backup, then stop the restore project. The December 16 rehearsal compared the restored balance, usage history and channel priorities with the original, authenticated with the same key, and routed a new metered request to B after starting with fresh Redis. See [restore evidence](evidence/compose-restore.json). Store production backups off host, encrypt them, and rehearse restore against RPO/RTO targets.
 
 ## Windows fallback (verified here)
 
-Docker Desktop and Compose were installed, but the WSL2 Linux engine failed with `HCS_E_HYPERV_NOT_INSTALLED`. Enable hardware virtualization in UEFI/BIOS (or expose nested virtualization if this machine is a VM) and enable Windows Virtual Machine Platform/WSL2 (`wsl.exe --install --no-distribution` from an elevated shell where appropriate). Reboot, start Docker Desktop's Linux/WSL2 engine, and verify that `docker info` reports a Server. No host virtualization settings were changed. Compose validation is not a runtime test.
+The initial December 13 attempt was blocked by `HCS_E_HYPERV_NOT_INSTALLED`; the Linux engine was running and Compose was exercised successfully on December 16. If the error recurs, check hardware virtualization in UEFI/BIOS (or nested virtualization in a VM), Windows Virtual Machine Platform/WSL2, and Docker Desktop's Linux engine. `docker info` should report a Server before running Compose.
 
 From the [official release](https://github.com/QuantumNous/new-api/releases/tag/v1.0.0-rc.52), obtain `new-api-v1.0.0-rc.52.exe`. The runner verifies its Windows x64 SHA-256 against the release checksum before execution. From `new-api-poc`:
 

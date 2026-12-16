@@ -46,6 +46,14 @@ new-api-poc/.local/manual-source directory, applies new-api.patch, builds the
 web assets, and creates the local binary. The catalog verifier calls only the
 provider model-list and pricing endpoints; it does not generate a completion.
 
+For an isolated PostgreSQL/Redis test of a local patched image, run
+`node new-api-poc/manual/verify-compose.mjs <local-patched-image-reference>`.
+It starts a new random-named Compose project on an internal bridge with no
+published ports and uses only generated credentials and a mock provider. It
+exercises a gateway/cache restart and removes its own containers and volumes
+afterwards. The ignored output directory retains logs and test results; do
+not commit the raw directory. See [the verified image result](../evidence/compose-patched.json).
+
 ## Cloudflare staging
 
 The Wrangler file wrangler.newapi-staging.jsonc builds the container image

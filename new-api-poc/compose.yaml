@@ -32,7 +32,6 @@ x-mock: &mock
 services:
   gateway:
     <<: *new-api
-    ports: ['127.0.0.1:3100:3000']
     environment:
       <<: *app-env
       NODE_NAME: fakkah-poc
@@ -44,6 +43,14 @@ services:
       postgres: {condition: service_healthy}
       redis: {condition: service_healthy}
     volumes: [gateway:/data]
+  loopback:
+    <<: *mock
+    command: [node, /poc/loopback.mjs]
+    volumes: [./loopback.mjs:/poc/loopback.mjs:ro]
+    ports: ['127.0.0.1:${POC_PORT:-3100}:3000']
+    networks: [default, ingress]
+    depends_on:
+      gateway: {condition: service_healthy}
   upstream-a:
     <<: *new-api
     environment:
@@ -111,10 +118,12 @@ services:
       FIXTURE_A_KEY: ${FIXTURE_A_KEY:?run node local.mjs init}
       FIXTURE_B_KEY: ${FIXTURE_B_KEY:?run node local.mjs init}
       FIXTURE_CONTROL: ${FIXTURE_CONTROL:?run node local.mjs init}
+      POC_PORT: ${POC_PORT:-3100}
 
 networks:
   default:
     internal: true
+  ingress: {}
 
 volumes:
   gateway:

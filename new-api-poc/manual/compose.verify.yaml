@@ -1,0 +1,14 @@
+services:
+  gateway:
+    image: ${FAKKAH_TEST_IMAGE:?select a local patched image}
+    pull_policy: never
+    environment:
+      FAKKAH_MANUAL_MODE: 'true'
+      GENERATE_DEFAULT_TOKEN: 'true'
+      CRITICAL_RATE_LIMIT: '60' # Serial test accounts share one private source IP.
+  runner:
+    command: [node, manual/verify.mjs, --docker]
+    volumes: !override
+      - ./manual/verify.mjs:/poc/manual/verify.mjs:ro
+      - ./mock.mjs:/poc/mock.mjs:ro
+      - ${FAKKAH_TEST_RUN_DIR:?run the local verify-compose helper}:/result

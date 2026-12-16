@@ -154,7 +154,9 @@ export async function run({ urls, secrets, output, assertRunning = () => {}, doc
         key: upstreams[id].user.key, models: alias, model_mapping: JSON.stringify({ [alias]: `model-${id}` }), priority: id === 'a' ? 20 : 10 });
     }
     assert(new Set([customer.key, other.key, ...ids.map(id => channels[id].key)]).size === 4, 'Relay credentials must differ');
-    await writeFile(join(output, 'credentials.json'), `${JSON.stringify({ baseURL: 'http://127.0.0.1:3100/v1',
+    const port = docker ? Number(process.env.POC_PORT || 3100) : 3100;
+    assert(Number.isInteger(port) && port > 1024 && port < 65536, 'Invalid loopback port');
+    await writeFile(join(output, 'credentials.json'), `${JSON.stringify({ baseURL: `http://127.0.0.1:${port}/v1`,
       model: alias, gatewayRoot: gateway.root, customerAccount: customer.account, customerKey: customer.key }, null, 2)}\n`, { mode: 0o600 });
   }, true);
 

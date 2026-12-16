@@ -45,6 +45,10 @@
   and usage tables were present but empty, as expected before launch. The
   backup contained Neon-specific table options, so plain local PostgreSQL
   was not a compatible restore target. The test branch was removed.
+- The exact production container image separately passed the [synthetic Docker
+  acceptance suite](../evidence/compose-patched.json) with PostgreSQL and Redis,
+  including replay protection, concurrent quota reservation, hiding channel IDs
+  and a restart. This does not replace hosted checks or production recovery.
 
 The 48 count describes catalog sync and pricing. A December 16 staging
 Chat Completions sweep and targeted retests verified a response and recorded
