@@ -36,7 +36,7 @@ jobs:
                   --output "$file" --write-out '%{http_code}' "$origin/_health")" &&
                [[ "$code" == 200 ]] &&
                jq -e '.ready == true and .models > 0 and .models == .priced' "$file" >/dev/null; then
-              jq -c '{ready,models,priced,registration_open,legal_configured}' "$file"
+              jq -c '{ready,models,priced,registration_open,legal_configured,payment_configured}' "$file"
               exit 0
             fi
             if [[ "$attempt" == 1 ]]; then sleep 15; fi

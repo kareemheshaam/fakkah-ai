@@ -38,10 +38,11 @@ async function main() {
     models: health.models,
     registrationOpen: health.registration_open,
     legalConfigured: health.legal_configured,
-    paymentAndSupport: 'verify manually in Wallet → Payment settings',
+    paymentConfigured: health.payment_configured,
+    paymentAndSupport: 'verify instructions manually in Wallet → Payment settings',
     ownerSecurityAndRecovery: 'verify separately before launch',
   }))
-  if (!health.legal_configured) process.exitCode = 2
+  if (health.legal_configured !== true || health.payment_configured !== true) process.exitCode = 2
 }
 
 main().catch((error) => {

@@ -190,82 +190,6 @@ index 0000000..462f616
 +	}
 +	fakkahReply(c, gin.H{"key": "sk-" + token.Key, "token_id": token.Id}, nil)
 +}
-diff --git a/controller/fakkah_settings.go b/controller/fakkah_settings.go
-new file mode 100644
-index 0000000..d5d96e5
---- /dev/null
-+++ b/controller/fakkah_settings.go
-@@ -0,0 +1,70 @@
-+// Fakkah AI modification, 2026. Distributed under the upstream AGPL-3.0 terms.
-+package controller
-+
-+import (
-+	"net/http"
-+	"strings"
-+
-+	"github.com/QuantumNous/new-api/common"
-+	"github.com/QuantumNous/new-api/model"
-+	"github.com/gin-gonic/gin"
-+)
-+
-+const (
-+	fakkahPaymentInstructionsOption = "fakkah.payment_instructions"
-+	fakkahSupportContactOption      = "fakkah.support_contact"
-+)
-+
-+type fakkahPaymentSettings struct {
-+	Instructions   string `json:"instructions"`
-+	SupportContact string `json:"support_contact"`
-+	Configured     bool   `json:"configured"`
-+}
-+
-+func getFakkahPaymentSettings() fakkahPaymentSettings {
-+	common.OptionMapRWMutex.RLock()
-+	settings := fakkahPaymentSettings{
-+		Instructions:   common.OptionMap[fakkahPaymentInstructionsOption],
-+		SupportContact: common.OptionMap[fakkahSupportContactOption],
-+	}
-+	common.OptionMapRWMutex.RUnlock()
-+	settings.Configured = strings.TrimSpace(settings.Instructions) != "" && strings.TrimSpace(settings.SupportContact) != ""
-+	return settings
-+}
-+
-+func FakkahCustomerPaymentSettings(c *gin.Context) {
-+	fakkahReply(c, getFakkahPaymentSettings(), nil)
-+}
-+
-+func FakkahAdminPaymentSettings(c *gin.Context) {
-+	fakkahReply(c, getFakkahPaymentSettings(), nil)
-+}
-+
-+func FakkahUpdatePaymentSettings(c *gin.Context) {
-+	var input struct {
-+		Instructions   string `json:"instructions"`
-+		SupportContact string `json:"support_contact"`
-+	}
-+	if common.DecodeJson(c.Request.Body, &input) != nil {
-+		fakkahReply(c, nil, model.ErrFakkahAmount)
-+		return
-+	}
-+	input.Instructions = strings.TrimSpace(input.Instructions)
-+	input.SupportContact = strings.TrimSpace(input.SupportContact)
-+	if len(input.Instructions) > 3000 || len(input.SupportContact) > 300 {
-+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Payment instructions or support contact is too long."})
-+		return
-+	}
-+	if err := model.UpdateOptionsBulk(map[string]string{
-+		fakkahPaymentInstructionsOption: input.Instructions,
-+		fakkahSupportContactOption:      input.SupportContact,
-+	}); err != nil {
-+		fakkahReply(c, nil, err)
-+		return
-+	}
-+	recordManageAudit(c, "fakkah.payment_settings.updated", map[string]any{
-+		"instructions_length": len(input.Instructions),
-+		"support_contact_set": strings.TrimSpace(input.SupportContact) != "",
-+	})
-+	fakkahReply(c, getFakkahPaymentSettings(), nil)
-+}
 diff --git a/controller/fakkah_sidrune.go b/controller/fakkah_sidrune.go
 new file mode 100644
 index 0000000..8147418
@@ -788,18 +712,6 @@ index 0000000..8147418
 +func positiveFinite(value float64) bool {
 +	return value > 0 && !math.IsNaN(value) && !math.IsInf(value, 0)
 +}
-diff --git a/controller/misc.go b/controller/misc.go
-index 0669dc4..2aae6b0 100644
---- a/controller/misc.go
-+++ b/controller/misc.go
-@@ -63,6 +63,7 @@ func GetStatus(c *gin.Context) {
- 		"telegram_oauth_configured":   oauth.TelegramConfigurationError() == nil,
- 		"telegram_bot_name":           common.TelegramBotName,
- 		"theme":                       "default",
-+		"fakkah_manual_mode":          common.FakkahManualMode,
- 		"system_name":                 common.SystemName,
- 		"logo":                        common.Logo,
- 		"footer_html":                 common.Footer,
 diff --git a/middleware/auth.go b/middleware/auth.go
 index 53bcf34..5c20c64 100644
 --- a/middleware/auth.go
@@ -5806,3 +5718,198 @@ index fe3b3fbf6cfb3577f52a93a3489c32a0179655dd..961a8d27f8bf94076e1203c3e924359f
            <div className='grid gap-4 xl:grid-cols-[280px_minmax(0,1fr)]'>
              <PricingSidebar
                quotaTypeFilter={quotaTypeFilter}
+diff --git a/controller/fakkah_settings.go b/controller/fakkah_settings.go
+new file mode 100644
+index 0000000000000000000000000000000000000000..20d401e20ccab94cf77faf47787e7ebf39050a3f
+--- /dev/null
++++ b/controller/fakkah_settings.go
+@@ -0,0 +1,102 @@
++// Fakkah AI modification, 2026. Distributed under the upstream AGPL-3.0 terms.
++package controller
++
++import (
++	"net/http"
++	"strings"
++
++	"github.com/QuantumNous/new-api/common"
++	"github.com/QuantumNous/new-api/model"
++	"github.com/QuantumNous/new-api/setting/system_setting"
++	"github.com/gin-gonic/gin"
++)
++
++const (
++	fakkahPaymentInstructionsOption = "fakkah.payment_instructions"
++	fakkahSupportContactOption      = "fakkah.support_contact"
++)
++
++type fakkahPaymentSettings struct {
++	Instructions   string `json:"instructions"`
++	SupportContact string `json:"support_contact"`
++	Configured     bool   `json:"configured"`
++}
++
++func getFakkahPaymentSettings() fakkahPaymentSettings {
++	common.OptionMapRWMutex.RLock()
++	defer common.OptionMapRWMutex.RUnlock()
++	return fakkahPaymentSettingsLocked()
++}
++
++// The caller holds OptionMapRWMutex while reading the live settings.
++func fakkahPaymentSettingsLocked() fakkahPaymentSettings {
++	settings := fakkahPaymentSettings{
++		Instructions:   common.OptionMap[fakkahPaymentInstructionsOption],
++		SupportContact: common.OptionMap[fakkahSupportContactOption],
++	}
++	settings.Configured = strings.TrimSpace(settings.Instructions) != "" && strings.TrimSpace(settings.SupportContact) != ""
++	return settings
++}
++
++func fakkahSignupReadyLocked() bool {
++	if !common.FakkahManualMode {
++		return true
++	}
++	legal := system_setting.GetLegalSettings()
++	return fakkahPaymentSettingsLocked().Configured &&
++		strings.TrimSpace(legal.UserAgreement) != "" &&
++		strings.TrimSpace(legal.PrivacyPolicy) != ""
++}
++
++func fakkahSignupReady() bool {
++	common.OptionMapRWMutex.RLock()
++	defer common.OptionMapRWMutex.RUnlock()
++	return fakkahSignupReadyLocked()
++}
++
++func customerRegistrationEnabledLocked() bool {
++	return common.RegisterEnabled && fakkahSignupReadyLocked()
++}
++
++func customerRegistrationEnabled() bool {
++	common.OptionMapRWMutex.RLock()
++	defer common.OptionMapRWMutex.RUnlock()
++	return customerRegistrationEnabledLocked()
++}
++
++func FakkahCustomerPaymentSettings(c *gin.Context) {
++	fakkahReply(c, getFakkahPaymentSettings(), nil)
++}
++
++func FakkahAdminPaymentSettings(c *gin.Context) {
++	fakkahReply(c, getFakkahPaymentSettings(), nil)
++}
++
++func FakkahUpdatePaymentSettings(c *gin.Context) {
++	var input struct {
++		Instructions   string `json:"instructions"`
++		SupportContact string `json:"support_contact"`
++	}
++	if common.DecodeJson(c.Request.Body, &input) != nil {
++		fakkahReply(c, nil, model.ErrFakkahAmount)
++		return
++	}
++	input.Instructions = strings.TrimSpace(input.Instructions)
++	input.SupportContact = strings.TrimSpace(input.SupportContact)
++	if len(input.Instructions) > 3000 || len(input.SupportContact) > 300 {
++		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "Payment instructions or support contact is too long."})
++		return
++	}
++	if err := model.UpdateOptionsBulk(map[string]string{
++		fakkahPaymentInstructionsOption: input.Instructions,
++		fakkahSupportContactOption:      input.SupportContact,
++	}); err != nil {
++		fakkahReply(c, nil, err)
++		return
++	}
++	recordManageAudit(c, "fakkah.payment_settings.updated", map[string]any{
++		"instructions_length": len(input.Instructions),
++		"support_contact_set": strings.TrimSpace(input.SupportContact) != "",
++	})
++	fakkahReply(c, getFakkahPaymentSettings(), nil)
++}
+diff --git a/controller/misc.go b/controller/misc.go
+index 0669dc49990f4a70b89897a7d416c493dbdda35f..02fe035d604edd1786e210cb832f4f7bb3b0b96d 100644
+--- a/controller/misc.go
++++ b/controller/misc.go
+@@ -63,6 +63,7 @@ func GetStatus(c *gin.Context) {
+ 		"telegram_oauth_configured":   oauth.TelegramConfigurationError() == nil,
+ 		"telegram_bot_name":           common.TelegramBotName,
+ 		"theme":                       "default",
++		"fakkah_manual_mode":          common.FakkahManualMode,
+ 		"system_name":                 common.SystemName,
+ 		"logo":                        common.Logo,
+ 		"footer_html":                 common.Footer,
+@@ -88,7 +89,7 @@ func GetStatus(c *gin.Context) {
+ 		"chats":                         setting.Chats,
+ 		"demo_site_enabled":             operation_setting.DemoSiteEnabled,
+ 		"self_use_mode_enabled":         operation_setting.SelfUseModeEnabled,
+-		"register_enabled":              common.RegisterEnabled,
++		"register_enabled":              customerRegistrationEnabledLocked(),
+ 		"password_login_enabled":        common.PasswordLoginEnabled,
+ 		"password_register_enabled":     common.PasswordRegisterEnabled,
+ 		"default_use_auto_group":        setting.DefaultUseAutoGroup,
+@@ -130,6 +131,10 @@ func GetStatus(c *gin.Context) {
+ 		"quota_remind_threshold":      common.QuotaRemindThreshold,
+ 	}
+ 
++	if common.FakkahManualMode {
++		data["fakkah_payment_configured"] = fakkahPaymentSettingsLocked().Configured
++	}
++
+ 	// 根据启用状态注入可选内容
+ 	if cs.ApiInfoEnabled {
+ 		data["api_info"] = console_setting.GetApiInfo()
+diff --git a/controller/oauth.go b/controller/oauth.go
+index 595764a5dfb302b70a8b8101ed711d1df31d4b4a..458cfd989d3e4952ad1f89b9b75f786162e5ded8 100644
+--- a/controller/oauth.go
++++ b/controller/oauth.go
+@@ -476,7 +476,7 @@ func findOrCreateOAuthUser(c *gin.Context, provider oauth.Provider, oauthUser *o
+ 	}
+ 
+ 	// User doesn't exist, create new user if registration is enabled
+-	if !common.RegisterEnabled {
++	if !customerRegistrationEnabled() {
+ 		return nil, nil, &OAuthRegistrationDisabledError{}
+ 	}
+ 
+diff --git a/controller/option.go b/controller/option.go
+index 1856626689c5cc933d83c5d3be6aac6186923dac..432ac15ff2603bb245216881985adfcc185ebe06 100644
+--- a/controller/option.go
++++ b/controller/option.go
+@@ -202,6 +202,11 @@ func UpdateOption(c *gin.Context) {
+ 		option.Value = fmt.Sprintf("%v", option.Value)
+ 	}
+ 	switch option.Key {
++	case "RegisterEnabled":
++		if option.Value == "true" && !fakkahSignupReady() {
++			common.ApiErrorT(c, "Set payment instructions, support contact, user agreement, and privacy policy before opening registration.")
++			return
++		}
+ 	case "QuotaForInviter", "QuotaForInvitee":
+ 		if isPositiveOptionValue(option.Value.(string)) && !operation_setting.IsPaymentComplianceConfirmed() {
+ 			common.ApiErrorT(c, "Payment, redemption, subscription, and invitation reward features are disabled. The administrator must confirm compliance terms before enabling them.")
+diff --git a/controller/user.go b/controller/user.go
+index 130cfcc7075fc14593f151f5de518bd8ae3a00c7..caec5e596994780fce61700a4d31d22540164ea7 100644
+--- a/controller/user.go
++++ b/controller/user.go
+@@ -215,7 +215,7 @@ func writeLoginResponse(c *gin.Context, user *model.User, bundle *service.AuthBu
+ }
+ 
+ func Register(c *gin.Context) {
+-	if !common.RegisterEnabled {
++	if !customerRegistrationEnabled() {
+ 		common.ApiErrorT(c, "New user registration has been disabled by administrator")
+ 		return
+ 	}
+diff --git a/controller/wechat.go b/controller/wechat.go
+index d3e46a0c301a7b7e3c62b726c879b1284f73bba3..6b8327e9bf8453869224b8c1291dcf8bebbbdb05 100644
+--- a/controller/wechat.go
++++ b/controller/wechat.go
+@@ -81,7 +81,7 @@ func WeChatAuth(c *gin.Context) {
+ 			return
+ 		}
+ 	} else {
+-		if common.RegisterEnabled {
++		if customerRegistrationEnabled() {
+ 			user.Username = "wechat_" + strconv.Itoa(model.GetMaxUserId()+1)
+ 			user.DisplayName = "WeChat User"
+ 			user.Role = common.RoleCommonUser

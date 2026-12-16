@@ -37,6 +37,8 @@ const runtimeEnv = { ...base, TEMP: dir, TMP: dir, HOST: '127.0.0.1', PORT: Stri
   ...(process.env.FAKKAH_TEST_SQL_DSN ? { SQL_DSN: process.env.FAKKAH_TEST_SQL_DSN } : { SQLITE_PATH: join(dir, 'local.db') }),
   ...(process.env.FAKKAH_TEST_REDIS_CONN_STRING ? { REDIS_CONN_STRING: process.env.FAKKAH_TEST_REDIS_CONN_STRING } : {}),
   FAKKAH_MANUAL_MODE: 'true', GENERATE_DEFAULT_TOKEN: 'true', SESSION_SECRET: secret(), CRYPTO_SECRET: secret(),
+  // The serial fixture drives multiple accounts and failed attempts from one IP.
+  CRITICAL_RATE_LIMIT: '60',
   DEBUG: 'false', TRUSTED_PROXIES: 'none', DEFAULT_LANGUAGE: 'en', BATCH_UPDATE_ENABLED: 'false', ERROR_LOG_ENABLED: 'false' };
 const spawnServer = () => spawn(exe, ['--log-dir', logDir], {
   cwd: dir, windowsHide: true, stdio: ['ignore', log.fd, log.fd], env: runtimeEnv,
@@ -135,26 +137,66 @@ try {
     await root.api('/api/user/', 'POST', { ...staffAccount, role: 10 }, await root.proof('admin.user.create', { role: 10 }));
     ordinaryAdmin = await session(staffAccount);
     const options = {
-      QuotaForNewUser: 990000, RegisterEnabled: true, PasswordRegisterEnabled: true, RetryTimes: 0,
+      QuotaForNewUser: 990000, PasswordRegisterEnabled: true, RetryTimes: 0,
       ModelRatio: JSON.stringify({ [model]: 1 }), CompletionRatio: JSON.stringify({ [model]: 2 }),
       ModelPrice: '{}', LogConsumeEnabled: true,
     };
     for (const [key, value] of Object.entries(options)) await root.api('/api/option/', 'PUT', { key, value: String(value) });
     buyer = await makeUser('manualbuyer');
     other = await makeUser('manualother');
-    const ordinary = { username: 'manualsignup', password: password() };
-    requireSuccess(await guestPost('/api/user/register', ordinary), 'Register');
-    registrant = await session(ordinary);
-    assert.equal(await balance(buyer), 0);
-    assert.equal(await balance(registrant), 0);
-    const [k1, k2, k3] = await Promise.all([
-      buyer.proof('fakkah.key.read'), buyer.proof('fakkah.key.read'), registrant.proof('fakkah.key.read'),
+    const [k1, k2] = await Promise.all([
+      buyer.proof('fakkah.key.read'), buyer.proof('fakkah.key.read'),
     ]);
     const both = await Promise.all([buyer.api(reveal, 'POST', {}, k1), buyer.api(reveal, 'POST', {}, k2)]);
     assert.deepEqual(both[0], both[1], 'Concurrent reveals must see the same token');
     initialKey = both[0];
-    const signup = await registrant.api(reveal, 'POST', {}, k3);
-    assert(signup.token_id !== initialKey.token_id && signup.key !== initialKey.key);
+    assert.equal(await balance(buyer), 0);
+  });
+
+  await doCheck('Public signup fails closed until all release prerequisites are configured', async () => {
+    const ordinary = { username: 'manualsignup', password: password() };
+    const setOption = (key, value) => root.raw('/api/option/', 'PUT', { key, value });
+    const setPayment = (instructions, support_contact) =>
+      root.api('/api/fakkah/admin/payment-settings', 'PUT', { instructions, support_contact });
+    const enable = () => setOption('RegisterEnabled', true);
+    const status = async () => requireSuccess(await raw('/api/status'), 'Status');
+    const blocked = async () => {
+      assert.equal((await status()).register_enabled, false);
+      assert.equal((await guestPost('/api/user/register', ordinary)).data?.success, false);
+    };
+    const instructions = 'Synthetic transfer instructions. No payment required.';
+    const support = 'support@example.invalid';
+    try {
+      assert.equal((await status()).fakkah_payment_configured, false);
+      assert.equal((await enable()).data?.success, false);
+      await blocked();
+      await setPayment(instructions, support);
+      assert.equal((await status()).fakkah_payment_configured, true);
+      assert.equal((await enable()).data?.success, false);
+      requireSuccess(await setOption('legal.user_agreement', 'Synthetic agreement.'), 'Save agreement');
+      requireSuccess(await setOption('legal.privacy_policy', '   '), 'Save incomplete privacy policy');
+      assert.equal((await enable()).data?.success, false, 'Whitespace is not a privacy policy');
+      requireSuccess(await setOption('legal.privacy_policy', 'Synthetic privacy notice.'), 'Save privacy policy');
+      await setPayment(instructions, '');
+      assert.equal((await enable()).data?.success, false, 'Support contact is required');
+      await setPayment(instructions, support);
+      requireSuccess(await enable(), 'Enable registration');
+      assert.equal((await status()).register_enabled, true);
+      await setPayment('', support);
+      await blocked();
+      assert.equal((await session(buyer.account)).id, buyer.id, 'Existing sign-in must still work');
+      await setPayment(instructions, support);
+      requireSuccess(await guestPost('/api/user/register', ordinary), 'Register');
+      registrant = await session(ordinary);
+      assert.equal(await balance(registrant), 0);
+      const signup = await keyOf(registrant);
+      assert(signup.token_id !== initialKey.token_id && signup.key !== initialKey.key);
+    } finally {
+      requireSuccess(await setOption('RegisterEnabled', false), 'Close registration');
+      await setPayment('', '');
+      requireSuccess(await setOption('legal.user_agreement', ''), 'Clear fixture agreement');
+      requireSuccess(await setOption('legal.privacy_policy', ''), 'Clear fixture privacy notice');
+    }
   });
 
   await doCheck('Register local mock relay channel', async () => {

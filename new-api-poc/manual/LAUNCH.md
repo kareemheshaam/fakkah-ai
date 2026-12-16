@@ -4,8 +4,8 @@
 
 | Environment | Cloudflare version | Neon branch | Access |
 | --- | --- | --- | --- |
-| [Staging](https://fakkah-newapi-staging.karim-hesham1852.workers.dev/_preview) | `900fabb5-202e-4380-8fe2-5755b96dc564` | `cloudflare-preview` | Preview code; registration closed |
-| [Production](https://fakkah-newapi-production.karim-hesham1852.workers.dev/_preview) | `562c62b2-5516-400a-8ac5-63c7f532edef` | `production` | Separate preview code; registration closed |
+| [Staging](https://fakkah-newapi-staging.karim-hesham1852.workers.dev/_preview) | `ddbb649a-efea-40f3-a114-aac4a15b62f4` | `cloudflare-preview` | Preview code; registration closed |
+| [Production](https://fakkah-newapi-production.karim-hesham1852.workers.dev/_preview) | `942ef906-bc1f-4859-a810-fd1f9daba3e9` | `production` | Separate preview code; registration closed |
 
 - Both Workers run the patched New API container. PostgreSQL keeps data when
   a container stops. The old D1 prototype is not the customer gateway.
@@ -26,6 +26,9 @@
   exactly $8, stayed at $8 on replay, and rejected another settlement.
   A zero-balance request got 403, and creating a top-up with missing
   payment settings got 503. The disposable buyer was removed.
+- The local signup test verified that incomplete launch settings block
+  registration, complete settings allow it, and existing customer sign-in
+  still works. Hosted staging also rejected the premature enable attempt.
 - In one staging GPT Luna sample, the provider-reported cost was
   0.000031104 USD and the wallet debit was 0.000040 USD (1.286×;
   the 1.30× target falls within the wallet's quota-unit precision here).
@@ -117,8 +120,9 @@ Run `node new-api-poc/manual/check-launch.mjs` with `FAKKAH_MONITOR_TOKEN`
 and `FAKKAH_PREVIEW_CODE` supplied locally from the production secret store
 (do not enter them into chat or commit them). The read-only preview preflight
 checks routing, pricing, registration and legal flags. Its exit status is 2
-while policies are unconfigured. It does not verify financial instructions,
-MFA, recovery-key custody, or consumer compliance.
+while payment/support or policies are unconfigured. It only sees whether
+these values exist; manually verify the actual financial instructions,
+MFA, recovery-key custody, and consumer compliance.
 
 1. In production, sign in as root from the preview page. Enroll MFA or a
    passkey; retain recovery credentials securely. Never reuse staging secrets.
@@ -141,6 +145,15 @@ MFA, recovery-key custody, or consumer compliance.
    to enable registration in New API. The existing workers.dev hostname has
    HTTPS; if using a custom domain, add its exact HTTPS origin to
    `SESSION_COOKIE_TRUSTED_URL` and verify login again before marketing it.
+
+In Fakkah manual mode, New API refuses to enable self-registration until
+payment instructions, support contact, a user agreement, and a privacy
+policy are present. Password, OAuth, and WeChat account creation all
+check live readiness; existing accounts can still sign in and staff can
+still create invited accounts. This does not itself change Cloudflare's
+preview mode or validate the contents of the configured documents.
+See [first-customer copy and acceptance steps](FIRST-CUSTOMERS.md) for the
+pilot after the release gates pass.
 
 If something goes wrong after opening, set production `ACCESS_MODE` back to
 `preview` and disable registration. Preserve the production database and

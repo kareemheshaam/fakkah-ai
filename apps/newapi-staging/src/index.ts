@@ -33,7 +33,7 @@ function newApiContainer(env: Env) {
   return env.NEW_API_CONTAINER_DURABLE.getByName(`fakkah-newapi-${env.CONTAINER_REVISION}`);
 }
 
-type AppStatus = { success?: boolean; data?: { setup?: boolean; fakkah_manual_mode?: boolean; register_enabled?: boolean; user_agreement_enabled?: boolean; privacy_policy_enabled?: boolean } };
+type AppStatus = { success?: boolean; data?: { setup?: boolean; fakkah_manual_mode?: boolean; register_enabled?: boolean; user_agreement_enabled?: boolean; privacy_policy_enabled?: boolean; fakkah_payment_configured?: boolean } };
 type CatalogStatus = { success?: boolean; data?: { model_name?: string; billing_mode?: string; billing_expr?: string }[] };
 
 async function healthCheck(env: Env): Promise<Response> {
@@ -64,6 +64,7 @@ async function healthCheck(env: Env): Promise<Response> {
       priced,
       registration_open: status.data?.register_enabled === true,
       legal_configured: status.data?.user_agreement_enabled === true && status.data?.privacy_policy_enabled === true,
+      payment_configured: status.data?.fakkah_payment_configured === true,
     }, { status: ready ? 200 : 503, headers: noStore });
   } catch {
     console.error("Fakkah health check could not reach New API");
